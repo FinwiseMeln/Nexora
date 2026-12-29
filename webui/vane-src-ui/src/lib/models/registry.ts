@@ -4,6 +4,9 @@ import { getConfiguredModelProviders } from '../config/serverRegistry';
 import { providers } from './providers';
 import { MinimalProvider, ModelList } from './types';
 import configManager from '../config';
+import { mergeModelCatalog, selectionFromModels } from './selection';
+import type { ModelKind } from './selection';
+import { localModelDownloadStatus } from './localStatus';
 
 class ModelRegistry {
   activeProviders: (ConfigModelProvider & {
@@ -43,16 +46,17 @@ class ModelRegistry {
 
         try {
           m = await p.provider.getModelList();
+          configManager.initializeModelSelection(p.id, m);
         } catch (err: any) {
           console.error(
-            `Failed to get model list. Type: ${p.type}, ID: ${p.id}, Error: ${err.message}`,
+            `Failed to get model list. Type: ${p.type}, ID: ${p.id}`,
           );
 
           m = {
             chat: [
               {
                 key: 'error',
-                name: err.message,
+                name: 'Не удалось получить модели. Проверьте подключение.',
               },
             ],
             embedding: [],
@@ -62,8 +66,9 @@ class ModelRegistry {
         providers.push({
           id: p.id,
           name: p.name,
-          chatModels: m.chat,
-          embeddingModels: m.embedding,
+          type: p.type,
+          chatModels: m.chat.map(model => ({ ...model, source: p.type === 'transformers' ? 'local' as const : 'api' as const })),
+          embeddingModels: m.embedding.map(model => ({ ...model, source: p.type === 'transformers' ? 'local' as const : 'api' as const, ...(p.type === 'transformers' ? { downloadStatus: localModelDownloadStatus(model.key) } : {}) })),
         });
       }),
     );
@@ -114,14 +119,14 @@ class ModelRegistry {
       m = await instance.getModelList();
     } catch (err: any) {
       console.error(
-        `Failed to get model list for newly added provider. Type: ${type}, ID: ${newProvider.id}, Error: ${err.message}`,
+        `Failed to get model list for newly added provider. Type: ${type}, ID: ${newProvider.id}`,
       );
 
       m = {
         chat: [
           {
             key: 'error',
-            name: err.message,
+            name: 'Не удалось получить модели. Проверьте подключение.',
           },
         ],
         embedding: [],
@@ -172,24 +177,22 @@ class ModelRegistry {
       m = await instance.getModelList();
     } catch (err: any) {
       console.error(
-        `Failed to get model list for updated provider. Type: ${updated.type}, ID: ${updated.id}, Error: ${err.message}`,
+        `Failed to get model list for updated provider. Type: ${updated.type}, ID: ${updated.id}`,
       );
 
       m = {
         chat: [
           {
             key: 'error',
-            name: err.message,
+            name: 'Не удалось получить модели. Проверьте подключение.',
           },
         ],
         embedding: [],
       };
     }
 
-    this.activeProviders.push({
-      ...updated,
-      provider: instance,
-    });
+    this.activeProviders = this.activeProviders.map(item => item.id === providerId
+      ? { ...updated, provider: instance } : item);
 
     return {
       ...updated,
@@ -204,7 +207,10 @@ class ModelRegistry {
     type: 'embedding' | 'chat',
     model: any,
   ): Promise<any> {
-    const addedModel = configManager.addProviderModel(providerId, type, model);
+    const provider = this.activeProviders.find(item => item.id === providerId);
+    if (!provider) throw new Error('Invalid provider id');
+    const defaults = await provider.provider.getDefaultModels();
+    const addedModel = configManager.addProviderModel(providerId, type, model, defaults);
     return addedModel;
   }
 
@@ -213,8 +219,27 @@ class ModelRegistry {
     type: 'embedding' | 'chat',
     modelKey: string,
   ): Promise<void> {
-    configManager.removeProviderModel(providerId, type, modelKey);
+    const provider = this.activeProviders.find(item => item.id === providerId);
+    if (!provider) throw new Error('Invalid provider id');
+    const defaults = await provider.provider.getDefaultModels();
+    configManager.removeProviderModel(providerId, type, modelKey, defaults);
     return;
+  }
+
+  async getProviderModelCatalog(providerId: string) {
+    const provider = this.activeProviders.find(item => item.id === providerId);
+    const configured = getConfiguredModelProviders().find(item => item.id === providerId);
+    if (!provider || !configured) throw new Error('Invalid provider id');
+    const defaults = await provider.provider.getDefaultModels();
+    const catalog = mergeModelCatalog(defaults, { chat: configured.chatModels, embedding: configured.embeddingModels });
+    const decorate = (models: typeof catalog.chat) => models.map(model => ({ ...model, source: provider.type === 'transformers' ? 'local' as const : 'api' as const, ...(provider.type === 'transformers' ? { downloadStatus: localModelDownloadStatus(model.key) } : {}) }));
+    return { providerId, name: provider.name, type: provider.type, catalog: { chat: decorate(catalog.chat), embedding: decorate(catalog.embedding) }, selection: configured.modelSelection ?? selectionFromModels(catalog) };
+  }
+
+  async setProviderModelSelection(providerId: string, type: ModelKind, keys: unknown) {
+    const provider = this.activeProviders.find(item => item.id === providerId);
+    if (!provider) throw new Error('Invalid provider id');
+    configManager.setProviderModelSelection(providerId, type, keys, await provider.provider.getDefaultModels());
   }
 }
 

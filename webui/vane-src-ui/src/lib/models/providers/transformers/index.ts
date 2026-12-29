@@ -1,5 +1,6 @@
 import { UIConfigField } from '@/lib/config/types';
 import { getConfiguredModelProviderById } from '@/lib/config/serverRegistry';
+import { resolveProviderModels } from '../../selection';
 import { Model, ModelList, ProviderMetadata } from '../../types';
 import BaseModelProvider from '../../base/provider';
 import BaseLLM from '../../base/llm';
@@ -44,13 +45,7 @@ class TransformersProvider extends BaseModelProvider<TransformersConfig> {
     const defaultModels = await this.getDefaultModels();
     const configProvider = getConfiguredModelProviderById(this.id)!;
 
-    return {
-      embedding: [
-        ...defaultModels.embedding,
-        ...configProvider.embeddingModels,
-      ],
-      chat: [],
-    };
+    return resolveProviderModels(defaultModels, configProvider);
   }
 
   async loadChatModel(key: string): Promise<BaseLLM<any>> {

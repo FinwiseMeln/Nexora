@@ -52,3 +52,4 @@ patch_stage5.py
 /webui/vane-src-ui/uploads/
 /webui/vane-src-ui/.next/
 node_modules/
+*.tsbuildinfo

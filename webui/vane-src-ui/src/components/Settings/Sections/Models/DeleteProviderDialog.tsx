@@ -1,7 +1,7 @@
-import { Dialog, DialogPanel } from '@headlessui/react';
-import { Loader2, Trash2 } from 'lucide-react';
+import { clearModelChoice, refreshModelProviders } from '@/lib/hooks/useModelProviders';
+import ModelDialog from './ModelDialog';
+import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
 import { ConfigModelProvider } from '@/lib/config/types';
 import { toast } from 'sonner';
 
@@ -34,10 +34,13 @@ const DeleteProvider = ({
         return prev.filter((p) => p.id !== modelProvider.id);
       });
 
-      toast.success('Connection deleted successfully.');
+      clearModelChoice(modelProvider.id, 'chat');
+      clearModelChoice(modelProvider.id, 'embedding');
+      await refreshModelProviders();
+      toast.success('Подключение удалено.');
     } catch (error) {
       console.error('Error deleting provider:', error);
-      toast.error('Failed to delete connection.');
+      toast.error('Не удалось удалить подключение.');
     } finally {
       setLoading(false);
     }
@@ -46,72 +49,26 @@ const DeleteProvider = ({
   return (
     <>
       <button
-        onClick={(e) => {
-          e.stopPropagation();
-          setOpen(true);
-        }}
-        className="group p-1.5 rounded-md hover:bg-light-200 hover:dark:bg-dark-200 transition-colors group"
-        title="Delete connection"
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label="Удалить подключение"
+        className="inline-flex h-8 w-8 items-center justify-center rounded-full text-vane-on-surface-muted transition-colors duration-state-change hover:bg-vane-surface-container hover:text-vane-error"
       >
-        <Trash2
-          size={14}
-          className="text-black/60 dark:text-white/60 group-hover:text-red-500 group-hover:dark:text-red-400"
-        />
+        <Trash2 size={16} aria-hidden="true" />
       </button>
-      <AnimatePresence>
-        {open && (
-          <Dialog
-            static
-            open={open}
-            onClose={() => setOpen(false)}
-            className="relative z-[60]"
-          >
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.1 }}
-              className="fixed inset-0 flex w-screen items-center justify-center p-4 bg-black/30 backdrop-blur-sm"
-            >
-              <DialogPanel className="w-full mx-4 lg:w-[600px] max-h-[85vh] flex flex-col border bg-light-primary dark:bg-dark-primary border-light-secondary dark:border-dark-secondary rounded-lg">
-                <div className="px-6 pt-6 pb-4">
-                  <h3 className="text-black/90 dark:text-white/90 font-medium">
-                    Delete connection
-                  </h3>
-                </div>
-                <div className="border-t border-light-200 dark:border-dark-200" />
-                <div className="flex-1 overflow-y-auto px-6 py-4">
-                  <p className="text-sm text-black/60 dark:text-white/60">
-                    Are you sure you want to delete the connection &quot;
-                    {modelProvider.name}&quot;? This action cannot be undone.
-                    All associated models will also be removed.
-                  </p>
-                </div>
-                <div className="px-6 py-6 flex justify-end space-x-2">
-                  <button
-                    disabled={loading}
-                    onClick={() => setOpen(false)}
-                    className="px-4 py-2 rounded-lg text-sm border border-light-200 dark:border-dark-200 text-black dark:text-white bg-light-secondary/50 dark:bg-dark-secondary/50 hover:bg-light-secondary hover:dark:bg-dark-secondary hover:border-light-300 hover:dark:border-dark-300 flex flex-row items-center space-x-1 active:scale-95 transition duration-200"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    disabled={loading}
-                    onClick={handleDelete}
-                    className="px-4 py-2 rounded-lg text-sm bg-red-500 text-white font-medium disabled:opacity-85 hover:opacity-85 active:scale-95 transition duration-200"
-                  >
-                    {loading ? (
-                      <Loader2 className="animate-spin" size={16} />
-                    ) : (
-                      'Delete'
-                    )}
-                  </button>
-                </div>
-              </DialogPanel>
-            </motion.div>
-          </Dialog>
-        )}
-      </AnimatePresence>
+      <ModelDialog
+        open={open}
+        title="Удалить подключение"
+        busy={loading}
+        onClose={() => setOpen(false)}
+        onSubmit={handleDelete}
+        submitLabel={loading ? 'Удаление…' : 'Удалить'}
+      >
+        <p className="break-words text-vane-on-surface-muted">
+          Удалить подключение «{modelProvider.name}» и все связанные с ним модели?
+          Отменить это действие нельзя.
+        </p>
+      </ModelDialog>
     </>
   );
 };

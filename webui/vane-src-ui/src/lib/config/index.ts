@@ -3,6 +3,9 @@ import fs from 'fs';
 import { Config, ConfigModelProvider, UIConfigSections } from './types';
 import { hashObj } from '../utils/hash';
 import { getModelProvidersUIConfigSection } from '../models/providers';
+import { changeModelSelection, mergeModelCatalog, selectionFromModels, LOCAL_EMBEDDING_KEY, isLocalEmbeddingModel, sanitizeEmbeddingCatalog } from '../models/selection';
+import type { ModelKind } from '../models/selection';
+import type { ModelList } from '../models/types';
 
 class ConfigManager {
   configPath: string = path.join(
@@ -168,7 +171,27 @@ class ConfigManager {
   }
 
   private migrateConfig(config: Config): Config {
-    /* TODO: Add migrations */
+    // MiniLM is a local Transformers model. Older configurations could have
+    // stored it under an API connection after choosing it from the application
+    // selector. Keep provider catalogs scoped to the provider that can load
+    // the model and leave all other model choices intact.
+    config.modelProviders = config.modelProviders.map(provider => {
+      const sanitized = sanitizeEmbeddingCatalog(
+        provider.type,
+        provider.embeddingModels ?? [],
+        provider.modelSelection?.embedding,
+      );
+      if (!sanitized.changed) {
+        return provider;
+      }
+      return {
+        ...provider,
+        embeddingModels: sanitized.embeddingModels,
+        ...(provider.modelSelection ? {
+          modelSelection: { ...provider.modelSelection, embedding: sanitized.embeddingSelection ?? [] },
+        } : {}),
+      };
+    });
     return config;
   }
 
@@ -187,6 +210,7 @@ class ConfigManager {
         type: provider.key,
         chatModels: [],
         embeddingModels: [],
+        modelSelection: { chat: [], embedding: provider.key === 'transformers' ? [LOCAL_EMBEDDING_KEY] : [] },
         config: {},
         required: [],
         hash: '',
@@ -279,6 +303,7 @@ class ConfigManager {
       config,
       chatModels: [],
       embeddingModels: [],
+      modelSelection: { chat: [], embedding: type === 'transformers' ? [LOCAL_EMBEDDING_KEY] : [] },
       hash: hashObj(config),
     };
 
@@ -320,6 +345,7 @@ class ConfigManager {
     providerId: string,
     type: 'embedding' | 'chat',
     model: any,
+    defaults: ModelList = { chat: [], embedding: [] },
   ) {
     const provider = this.currentConfig.modelProviders.find(
       (p) => p.id === providerId,
@@ -327,13 +353,17 @@ class ConfigManager {
 
     if (!provider) throw new Error('Invalid provider id');
 
-    delete model.type;
-
-    if (type === 'chat') {
-      provider.chatModels.push(model);
-    } else {
-      provider.embeddingModels.push(model);
+    if (type !== 'chat' && type !== 'embedding') throw new Error('Invalid model kind');
+    const catalog = mergeModelCatalog(defaults, { chat: provider.chatModels, embedding: provider.embeddingModels });
+    const selection = provider.modelSelection ?? selectionFromModels(catalog);
+    const item = { key: String(model.key).trim(), name: String(model.name).trim() };
+    if (!item.key || !item.name) throw new Error('Invalid model');
+    if (provider.type !== 'transformers' && isLocalEmbeddingModel(item.key) && type === 'embedding') {
+      throw new Error('MiniLM is available only through Transformers');
     }
+    const field = type === 'chat' ? 'chatModels' : 'embeddingModels';
+    provider[field] = [...provider[field].filter(existing => existing.key !== item.key), item];
+    provider.modelSelection = { ...selection, [type]: [...new Set([...selection[type], item.key])] };
 
     this.saveConfig();
 
@@ -344,6 +374,7 @@ class ConfigManager {
     providerId: string,
     type: 'embedding' | 'chat',
     modelKey: string,
+    defaults: ModelList = { chat: [], embedding: [] },
   ) {
     const provider = this.currentConfig.modelProviders.find(
       (p) => p.id === providerId,
@@ -351,16 +382,26 @@ class ConfigManager {
 
     if (!provider) throw new Error('Invalid provider id');
 
-    if (type === 'chat') {
-      provider.chatModels = provider.chatModels.filter(
-        (m) => m.key !== modelKey,
-      );
-    } else {
-      provider.embeddingModels = provider.embeddingModels.filter(
-        (m) => m.key != modelKey,
-      );
-    }
+    if (type !== 'chat' && type !== 'embedding') throw new Error('Invalid model kind');
+    const catalog = mergeModelCatalog(defaults, { chat: provider.chatModels, embedding: provider.embeddingModels });
+    const selection = provider.modelSelection ?? selectionFromModels(catalog);
+    provider.modelSelection = { ...selection, [type]: selection[type].filter(key => key !== modelKey) };
 
+    this.saveConfig();
+  }
+
+  public initializeModelSelection(providerId: string, models: ModelList) {
+    const provider = this.currentConfig.modelProviders.find(item => item.id === providerId);
+    if (!provider || provider.modelSelection) return;
+    provider.modelSelection = selectionFromModels(models);
+    this.saveConfig();
+  }
+
+  public setProviderModelSelection(providerId: string, type: ModelKind, keys: unknown, defaults: ModelList) {
+    const provider = this.currentConfig.modelProviders.find(item => item.id === providerId);
+    if (!provider) throw new Error('Invalid provider id');
+    const catalog = mergeModelCatalog(defaults, { chat: provider.chatModels, embedding: provider.embeddingModels });
+    provider.modelSelection = changeModelSelection(catalog, provider.modelSelection, type, keys);
     this.saveConfig();
   }
 

@@ -18,6 +18,8 @@ import { MinimalProvider } from '../models/types';
 import { applyPatch } from 'rfc6902';
 import { Widget } from '@/components/ChatWindow';
 import { formatSpeechText } from '@/lib/formatCitations';
+import { MODELS_CHANGED, MODEL_CHOICE_CHANGED } from './useModelProviders';
+import { resolveModelChoice } from '../models/modelChoice';
 
 export type Section = {
   message: Message;
@@ -83,107 +85,21 @@ const checkConfig = async (
   setEmbeddingModelProvider: (provider: EmbeddingModelProvider) => void,
   setIsConfigReady: (ready: boolean) => void,
   setHasError: (hasError: boolean) => void,
+  knownProviders?: MinimalProvider[],
 ) => {
   try {
-    let chatModelKey = localStorage.getItem('chatModelKey');
-    let chatModelProviderId = localStorage.getItem('chatModelProviderId');
-    let embeddingModelKey = localStorage.getItem('embeddingModelKey');
-    let embeddingModelProviderId = localStorage.getItem(
-      'embeddingModelProviderId',
-    );
-
-    const res = await fetch(`/api/providers`, {
-      headers: {
-        'Content-Type': 'application/json',
-      },
-    });
-
-    if (!res.ok) {
-      throw new Error(
-        `Provider fetching failed with status code ${res.status}`,
-      );
-    }
-
-    const data = await res.json();
-    const providers: MinimalProvider[] = data.providers;
-
-    if (providers.length === 0) {
-      throw new Error(
-        'No chat model providers found, please configure them in the settings page.',
-      );
-    }
-
-    const chatModelProvider =
-      providers.find((p) => p.id === chatModelProviderId) ??
-      providers.find((p) => p.chatModels.length > 0);
-
-    if (!chatModelProvider) {
-      throw new Error(
-        'No chat models found, pleae configure them in the settings page.',
-      );
-    }
-
-    chatModelProviderId = chatModelProvider.id;
-
-    const chatModel =
-      chatModelProvider.chatModels.find((m) => m.key === chatModelKey) ??
-      chatModelProvider.chatModels[0];
-    chatModelKey = chatModel.key;
-
-    const localKey = 'Xenova/paraphrase-multilingual-MiniLM-L12-v2';
-    let embeddingModelProvider = providers.find(
-      (p) =>
-        p.id === embeddingModelProviderId &&
-        p.embeddingModels.some(
-          (m) => m.key === embeddingModelKey && m.key !== 'error',
-        ),
-    );
-
-    if (!embeddingModelProvider) {
-      embeddingModelProvider = providers.find(
-        (p) =>
-          p.id === 'local' &&
-          p.embeddingModels.some((m) => m.key === localKey),
-      );
-      if (embeddingModelProvider) {
-        embeddingModelKey = localKey;
-      } else {
-        embeddingModelProvider = providers.find(
-          (p) => p.embeddingModels.length > 0,
-        );
-      }
-    }
-
-    if (!embeddingModelProvider) {
-      throw new Error(
-        'No embedding models found, pleae configure them in the settings page.',
-      );
-    }
-
-    embeddingModelProviderId = embeddingModelProvider.id;
-
-    const embeddingModel =
-      embeddingModelProvider.embeddingModels.find(
-        (m) => m.key === embeddingModelKey,
-      ) ?? embeddingModelProvider.embeddingModels[0];
-    embeddingModelKey = embeddingModel.key;
-
-    localStorage.setItem('chatModelKey', chatModelKey);
-    localStorage.setItem('chatModelProviderId', chatModelProviderId);
-    localStorage.setItem('embeddingModelKey', embeddingModelKey);
-    localStorage.setItem('embeddingModelProviderId', embeddingModelProviderId);
-
-    setChatModelProvider({
-      key: chatModelKey,
-      providerId: chatModelProviderId,
-    });
-
-    setEmbeddingModelProvider({
-      key: embeddingModelKey,
-      providerId: embeddingModelProviderId,
-    });
-
-    setIsConfigReady(true);
+    const providers = knownProviders ?? await (async () => {
+      const response = await fetch('/api/providers');
+      if (!response.ok) throw new Error('Не удалось получить список моделей');
+      return (await response.json()).providers as MinimalProvider[];
+    })();
+    const chat = resolveModelChoice(providers, 'chat', localStorage);
+    const embedding = resolveModelChoice(providers, 'embedding', localStorage);
+    setChatModelProvider(chat);
+    setEmbeddingModelProvider(embedding);
+    const ready = !!(chat.key && embedding.key);
+    setIsConfigReady(ready);
+    setHasError(!ready);
   } catch (err: any) {
     console.error('An error occurred while checking the configuration:', err);
     toast.error(err.message);
@@ -464,14 +380,26 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
   };
 
   useEffect(() => {
-    checkConfig(
-      setChatModelProvider,
-      setEmbeddingModelProvider,
-      setIsConfigReady,
-      setHasError,
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const update = (event?: Event) => {
+      checkConfig(setChatModelProvider, setEmbeddingModelProvider, setIsConfigReady, setHasError,
+        event?.type === MODELS_CHANGED ? (event as CustomEvent<MinimalProvider[]>).detail : undefined);
+    };
+    update();
+    window.addEventListener(MODELS_CHANGED, update);
+    window.addEventListener(MODEL_CHOICE_CHANGED, update);
+    window.addEventListener('storage', update);
+    return () => {
+      window.removeEventListener(MODELS_CHANGED, update);
+      window.removeEventListener(MODEL_CHOICE_CHANGED, update);
+      window.removeEventListener('storage', update);
+    };
   }, []);
+
+  useEffect(() => {
+    const ready = !!(chatModelProvider.key && embeddingModelProvider.key);
+    setIsConfigReady(ready);
+    setHasError(!ready);
+  }, [chatModelProvider, embeddingModelProvider]);
 
   useEffect(() => {
     if (params.chatId && params.chatId !== chatId) {
@@ -733,6 +661,11 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
     rewrite = false,
   ) => {
     if (loading || !message) return;
+    if (!isConfigReady || !chatModelProvider.key || !embeddingModelProvider.key ||
+        localStorage.getItem('chatModelSelectionRequired') || localStorage.getItem('embeddingModelSelectionRequired')) {
+      toast.error('Выберите чат-модель и embedding-модель в настройках. Удалённой модели нужна замена.');
+      return;
+    }
     if (['vane-token-harbor', 'router'].includes(embeddingModelProvider.providerId)) {
       toast.error(
         'В этом подключении нет embeddings. Выберите Settings → Models → Select Embedding Model → Transformers. Без этого смысловой отбор может не работать.',

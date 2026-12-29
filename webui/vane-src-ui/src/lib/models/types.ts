@@ -4,6 +4,8 @@ import { Message } from '../types';
 type Model = {
   name: string;
   key: string;
+  source?: 'local' | 'api';
+  downloadStatus?: 'downloaded' | 'required';
 };
 
 type ModelList = {
@@ -19,6 +21,7 @@ type ProviderMetadata = {
 type MinimalProvider = {
   id: string;
   name: string;
+  type?: string;
   chatModels: Model[];
   embeddingModels: Model[];
 };

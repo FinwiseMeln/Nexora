@@ -1,5 +1,6 @@
 import { UIConfigField } from '@/lib/config/types';
 import { getConfiguredModelProviderById } from '@/lib/config/serverRegistry';
+import { resolveProviderModels } from '../../selection';
 import { Model, ModelList, ProviderMetadata } from '../../types';
 import BaseEmbedding from '../../base/embedding';
 import BaseModelProvider from '../../base/provider';
@@ -61,10 +62,7 @@ class AnthropicProvider extends BaseModelProvider<AnthropicConfig> {
     const defaultModels = await this.getDefaultModels();
     const configProvider = getConfiguredModelProviderById(this.id)!;
 
-    return {
-      embedding: [],
-      chat: [...defaultModels.chat, ...configProvider.chatModels],
-    };
+    return resolveProviderModels(defaultModels, configProvider);
   }
 
   async loadChatModel(key: string): Promise<BaseLLM<any>> {

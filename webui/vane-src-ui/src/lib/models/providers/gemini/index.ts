@@ -1,5 +1,6 @@
 import { UIConfigField } from '@/lib/config/types';
 import { getConfiguredModelProviderById } from '@/lib/config/serverRegistry';
+import { resolveProviderModels } from '../../selection';
 import { Model, ModelList, ProviderMetadata } from '../../types';
 import GeminiEmbedding from './geminiEmbedding';
 import BaseEmbedding from '../../base/embedding';
@@ -40,14 +41,16 @@ class GeminiProvider extends BaseModelProvider<GeminiConfig> {
       },
     );
 
+    if (!res.ok) throw new Error('Google: не удалось получить каталог. Проверьте ключ и доступ.');
     const data = await res.json();
+    if (!Array.isArray(data.models)) throw new Error('Google: неверный ответ каталога.');
 
     let defaultEmbeddingModels: Model[] = [];
     let defaultChatModels: Model[] = [];
 
     data.models.forEach((m: any) => {
       if (
-        m.supportedGenerationMethods.some(
+        (m.supportedGenerationMethods ?? []).some(
           (genMethod: string) =>
             genMethod === 'embedText' || genMethod === 'embedContent',
         )
@@ -56,7 +59,7 @@ class GeminiProvider extends BaseModelProvider<GeminiConfig> {
           key: m.name,
           name: m.displayName,
         });
-      } else if (m.supportedGenerationMethods.includes('generateContent')) {
+      } else if ((m.supportedGenerationMethods ?? []).includes('generateContent')) {
         defaultChatModels.push({
           key: m.name,
           name: m.displayName,
@@ -74,13 +77,7 @@ class GeminiProvider extends BaseModelProvider<GeminiConfig> {
     const defaultModels = await this.getDefaultModels();
     const configProvider = getConfiguredModelProviderById(this.id)!;
 
-    return {
-      embedding: [
-        ...defaultModels.embedding,
-        ...configProvider.embeddingModels,
-      ],
-      chat: [...defaultModels.chat, ...configProvider.chatModels],
-    };
+    return resolveProviderModels(defaultModels, configProvider);
   }
 
   async loadChatModel(key: string): Promise<BaseLLM<any>> {

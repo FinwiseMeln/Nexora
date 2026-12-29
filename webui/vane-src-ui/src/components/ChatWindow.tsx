@@ -6,6 +6,7 @@ import EmptyChat from './EmptyChat';
 import NextError from 'next/error';
 import { useChat } from '@/lib/hooks/useChat';
 import Loader from './ui/Loader';
+import SettingsButton from './Settings/SettingsButton';
 
 export interface BaseMessage {
   chatId: string;
@@ -34,18 +35,19 @@ export interface Widget {
 }
 
 const ChatWindow = () => {
-  const { hasError, notFound, messages, isReady } = useChat();
+  const { hasError, notFound, messages, isReady, chatModelProvider, embeddingModelProvider } = useChat();
 
   if (hasError) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[calc(100vh-8rem)] px-4 text-center">
         <div className="rounded-2xl bg-vane-surface-container-low border border-vane-outline-variant p-6 max-w-md">
           <p className="text-vane-on-surface text-[15px] font-medium">
-            Не удалось подключиться к серверу
+            {!chatModelProvider.key || !embeddingModelProvider.key ? 'Выберите модели для продолжения' : 'Не удалось получить настройки'}
           </p>
           <p className="text-vane-on-surface-muted text-[13px] mt-1">
-            Проверьте подключение и повторите попытку позже.
+            Откройте настройки → Модели и выберите чат-модель и embedding-модель. Если модель удалена, укажите замену.
           </p>
+          <div className="mt-4 flex justify-center"><SettingsButton /></div>
         </div>
       </div>
     );

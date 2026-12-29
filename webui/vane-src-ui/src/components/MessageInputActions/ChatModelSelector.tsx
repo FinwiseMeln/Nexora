@@ -1,4 +1,5 @@
 'use client';
+import { MODELS_CHANGED, refreshModelProviders, saveModelChoice } from '@/lib/hooks/useModelProviders';
 
 import { ChevronDown, Cpu, Loader2, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -20,25 +21,13 @@ const ModelSelector = ({
   const { setChatModelProvider, chatModelProvider } = useChat();
 
   useEffect(() => {
-    const loadProviders = async () => {
-      try {
-        setIsLoading(true);
-        const res = await fetch('/api/providers');
-
-        if (!res.ok) {
-          throw new Error('Failed to fetch providers');
-        }
-
-        const data: { providers: MinimalProvider[] } = await res.json();
-        setProviders(data.providers);
-      } catch (error) {
-        console.error('Error loading providers:', error);
-      } finally {
-        setIsLoading(false);
-      }
+    const update = (event: Event) => {
+      setProviders((event as CustomEvent<MinimalProvider[]>).detail);
+      setIsLoading(false);
     };
-
-    loadProviders();
+    window.addEventListener(MODELS_CHANGED, update);
+    refreshModelProviders().catch(() => setIsLoading(false));
+    return () => window.removeEventListener(MODELS_CHANGED, update);
   }, []);
 
   const orderedProviders = useMemo(() => {
@@ -73,8 +62,7 @@ const ModelSelector = ({
 
   const handleModelSelect = (providerId: string, modelKey: string) => {
     setChatModelProvider({ providerId, key: modelKey });
-    localStorage.setItem('chatModelProviderId', providerId);
-    localStorage.setItem('chatModelKey', modelKey);
+    saveModelChoice(providerId, 'chat', modelKey);
   };
 
   const filteredProviders = orderedProviders
@@ -82,8 +70,8 @@ const ModelSelector = ({
       ...provider,
       chatModels: provider.chatModels.filter(
         (model) =>
-          model.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          provider.name.toLowerCase().includes(searchQuery.toLowerCase()),
+          model.key !== 'error' && (model.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          provider.name.toLowerCase().includes(searchQuery.toLowerCase())),
       ),
     }))
     .filter((provider) => provider.chatModels.length > 0);

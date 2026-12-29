@@ -9,7 +9,9 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import AddProvider from '../Settings/Sections/Models/AddProviderDialog';
 import ModelProvider from '../Settings/Sections/Models/ModelProvider';
+import { primaryButton } from '@/components/Settings/Sections/Models/ModelDialog';
 import ModelSelect from '@/components/Settings/Sections/Models/ModelSelect';
+import { useModelProviders } from '@/lib/hooks/useModelProviders';
 
 const SetupConfig = ({
   configSections,
@@ -20,7 +22,7 @@ const SetupConfig = ({
   setupState: number;
   setSetupState: (state: number) => void;
 }) => {
-  const [providers, setProviders] = useState<ConfigModelProvider[]>([]);
+  const [providers, setProviders] = useModelProviders();
   const [isLoading, setIsLoading] = useState(true);
   const [isFinishing, setIsFinishing] = useState(false);
 
@@ -28,11 +30,11 @@ const SetupConfig = ({
     const fetchProviders = async () => {
       try {
         setIsLoading(true);
-        const res = await fetch('/api/providers');
+        const res = await fetch('/api/config');
         if (!res.ok) throw new Error('Failed to fetch providers');
 
         const data = await res.json();
-        setProviders(data.providers || []);
+        setProviders(data.values.modelProviders || []);
       } catch (error) {
         console.error('Error fetching providers:', error);
         toast.error('Failed to load providers');
@@ -47,6 +49,12 @@ const SetupConfig = ({
   }, [setupState]);
 
   const handleFinish = async () => {
+    if (!['chat', 'embedding'].every(kind => providers.some(provider =>
+      provider.id === localStorage.getItem(`${kind}ModelProviderId`) &&
+      (kind === 'chat' ? provider.chatModels : provider.embeddingModels).some(model => model.key === localStorage.getItem(`${kind}ModelKey`))))) {
+      toast.error('Сначала выберите чат-модель и embedding-модель.');
+      return;
+    }
     try {
       setIsFinishing(true);
       const res = await fetch('/api/config/setup-complete', {
@@ -64,10 +72,10 @@ const SetupConfig = ({
   };
 
   const visibleProviders = providers.filter(
-    (p) => p.name.toLowerCase() !== 'transformers',
+    (p) => p.type !== 'transformers',
   );
   const hasProviders =
-    visibleProviders.filter((p) => p.chatModels.length > 0).length > 0;
+    visibleProviders.some((p) => p.chatModels.some(model => model.key !== 'error'));
 
   return (
     <div className="w-[95vw] md:w-[80vw] lg:w-[65vw] mx-auto px-2 sm:px-4 md:px-6 flex flex-col space-y-6">
@@ -79,16 +87,16 @@ const SetupConfig = ({
             y: 0,
             transition: { duration: 0.5, delay: 0.1 },
           }}
-          className="w-full h-[calc(95vh-80px)] bg-light-primary dark:bg-dark-primary border border-light-200 dark:border-dark-200 rounded-xl shadow-sm flex flex-col overflow-hidden"
+          className="w-full h-[calc(95vh-80px)] rounded-[24px] border border-vane-outline-variant bg-vane-surface-container-lowest shadow-omnibox dark:shadow-omnibox-dark flex flex-col overflow-hidden"
         >
           <div className="flex-1 overflow-y-auto px-3 sm:px-4 md:px-6 py-4 md:py-6">
             <div className="flex flex-row justify-between items-center mb-4 md:mb-6 pb-3 md:pb-4 border-b border-light-200 dark:border-dark-200">
               <div>
-                <p className="text-xs sm:text-sm font-medium text-black dark:text-white">
+                <p className="text-xs sm:text-sm font-medium text-vane-on-surface">
                   Подключение моделей
                 </p>
-                <p className="text-[10px] sm:text-xs text-black/50 dark:text-white/50 mt-0.5">
-                  Добавьте провайдера. Для совместимого API выберите OpenAI, укажите Base URL и ключ, затем добавьте модель через Chat Models → Add.
+                <p className="text-[10px] sm:text-xs text-vane-on-surface-muted mt-0.5">
+                  Добавьте подключение и выберите чат-модели из каталога. Для кастомного API выберите OpenAI / совместимый API, задайте своё название и Base URL.
                 </p>
               </div>
               <AddProvider
@@ -100,8 +108,8 @@ const SetupConfig = ({
             <div className="space-y-3 md:space-y-4">
               {isLoading ? (
                 <div className="flex items-center justify-center py-8 md:py-12">
-                  <p className="text-xs sm:text-sm text-black/50 dark:text-white/50">
-                    Loading providers...
+                  <p className="text-xs sm:text-sm text-vane-on-surface-muted">
+                    Получаем подключения…
                   </p>
                 </div>
               ) : visibleProviders.length === 0 ? (
@@ -109,8 +117,8 @@ const SetupConfig = ({
                   <p className="text-xs sm:text-sm font-medium text-black/70 dark:text-white/70">
                     Подключений пока нет
                   </p>
-                  <p className="text-[10px] sm:text-xs text-black/50 dark:text-white/50 mt-1">
-                    Нажмите Add Connection. Для локальной модели можно выбрать Ollama или LM Studio.
+                  <p className="text-[10px] sm:text-xs text-vane-on-surface-muted mt-1">
+                    Нажмите «Добавить подключение». Для локальной чат-модели выберите Ollama или LM Studio.
                   </p>
                 </div>
               ) : (
@@ -140,16 +148,16 @@ const SetupConfig = ({
             y: 0,
             transition: { duration: 0.5, delay: 0.1 },
           }}
-          className="w-full h-[calc(95vh-80px)] bg-light-primary dark:bg-dark-primary border border-light-200 dark:border-dark-200 rounded-xl shadow-sm flex flex-col overflow-hidden"
+          className="w-full h-[calc(95vh-80px)] rounded-[24px] border border-vane-outline-variant bg-vane-surface-container-lowest shadow-omnibox dark:shadow-omnibox-dark flex flex-col overflow-hidden"
         >
           <div className="flex-1 overflow-y-auto px-3 sm:px-4 md:px-6 py-4 md:py-6">
             <div className="flex flex-row justify-between items-center mb-4 md:mb-6 pb-3 md:pb-4 border-b border-light-200 dark:border-dark-200">
               <div>
-                <p className="text-xs sm:text-sm font-medium text-black dark:text-white">
+                <p className="text-xs sm:text-sm font-medium text-vane-on-surface">
                   Выбор моделей
                 </p>
-                <p className="text-[10px] sm:text-xs text-black/50 dark:text-white/50 mt-0.5">
-                  Выберите чат-модель. Для поиска по смыслу оставьте Transformers → MiniLM L12 Q8.
+                <p className="text-[10px] sm:text-xs text-vane-on-surface-muted mt-0.5">
+                  Чат-модель отвечает на вопросы, embedding-модель помогает находить подходящие фрагменты текста. MiniLM L12 Q8 уже предусмотрена для локальной работы.
                 </p>
               </div>
             </div>
@@ -162,8 +170,8 @@ const SetupConfig = ({
         </motion.div>
       )}
 
-      <div className="flex flex-row items-center justify-between pt-2">
-        <a></a>
+      <div className="flex items-center justify-between gap-3 pt-2">
+        {setupState === 3 ? <button onClick={() => setSetupState(2)} className="flex items-center gap-2 text-sm"><ArrowLeft size={16} />К подключениям</button> : <p className="max-w-lg text-xs text-vane-on-surface-muted">Для поиска по смыслу предусмотрена локальная MiniLM L12 Q8. Выберите её в блоке «Модель для поиска по смыслу».</p>}
         {setupState === 2 && (
           <motion.button
             initial={{ opacity: 0, x: 10 }}
@@ -176,7 +184,7 @@ const SetupConfig = ({
               setSetupState(3);
             }}
             disabled={!hasProviders || isLoading}
-            className="flex flex-row items-center gap-1.5 md:gap-2 px-3 md:px-5 py-2 md:py-2.5 rounded-lg bg-[#24A0ED] text-white hover:bg-[#1e8fd1] active:scale-95 transition-all duration-200 font-medium text-xs sm:text-sm disabled:bg-light-200 dark:disabled:bg-dark-200 disabled:text-black/40 dark:disabled:text-white/40 disabled:cursor-not-allowed disabled:active:scale-100"
+            className={primaryButton}
           >
             <span>Далее</span>
             <ArrowRight className="w-4 h-4 md:w-[18px] md:h-[18px]" />
@@ -192,7 +200,7 @@ const SetupConfig = ({
             }}
             onClick={handleFinish}
             disabled={!hasProviders || isLoading || isFinishing}
-            className="flex flex-row items-center gap-1.5 md:gap-2 px-3 md:px-5 py-2 md:py-2.5 rounded-lg bg-[#24A0ED] text-white hover:bg-[#1e8fd1] active:scale-95 transition-all duration-200 font-medium text-xs sm:text-sm disabled:bg-light-200 dark:disabled:bg-dark-200 disabled:text-black/40 dark:disabled:text-white/40 disabled:cursor-not-allowed disabled:active:scale-100"
+            className={primaryButton}
           >
             <span>{isFinishing ? 'Сохранение…' : 'Готово'}</span>
             <Check className="w-4 h-4 md:w-[18px] md:h-[18px]" />

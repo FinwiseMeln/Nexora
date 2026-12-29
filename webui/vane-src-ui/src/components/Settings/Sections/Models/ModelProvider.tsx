@@ -1,8 +1,6 @@
+import { clearModelChoice, refreshModelProviders } from '@/lib/hooks/useModelProviders';
 import { UIConfigField, ConfigModelProvider } from '@/lib/config/types';
-import { cn } from '@/lib/utils';
-import { AnimatePresence, motion } from 'framer-motion';
-import { AlertCircle, Plug2, Plus, Pencil, Trash2, X } from 'lucide-react';
-import { useState } from 'react';
+import { AlertCircle, Plug2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import AddModel from './AddModelDialog';
 import UpdateProvider from './UpdateProviderDialog';
@@ -17,8 +15,6 @@ const ModelProvider = ({
   fields: UIConfigField[];
   setProviders: React.Dispatch<React.SetStateAction<ConfigModelProvider[]>>;
 }) => {
-  const [open, setOpen] = useState(true);
-
   const handleModelDelete = async (
     type: 'chat' | 'embedding',
     modelKey: string,
@@ -36,186 +32,83 @@ const ModelProvider = ({
         throw new Error('Failed to delete model: ' + (await res.text()));
       }
 
-      setProviders(
-        (prev) =>
-          prev.map((provider) => {
-            if (provider.id === modelProvider.id) {
-              return {
-                ...provider,
-                ...(type === 'chat'
-                  ? {
-                      chatModels: provider.chatModels.filter(
-                        (m) => m.key !== modelKey,
-                      ),
-                    }
-                  : {
-                      embeddingModels: provider.embeddingModels.filter(
-                        (m) => m.key !== modelKey,
-                      ),
-                    }),
-              };
-            }
-            return provider;
-          }) as ConfigModelProvider[],
-      );
+      clearModelChoice(modelProvider.id, type, modelKey);
+      await refreshModelProviders();
 
-      toast.success('Model deleted successfully.');
+      toast.success('Модель убрана из выбора. Вернуть её можно через каталог.');
     } catch (err) {
       console.error('Failed to delete model', err);
-      toast.error('Failed to delete model.');
+      toast.error('Не удалось убрать модель.');
     }
   };
 
   const modelCount =
     modelProvider.chatModels.filter((m) => m.key !== 'error').length +
     modelProvider.embeddingModels.filter((m) => m.key !== 'error').length;
-  const hasError =
-    modelProvider.chatModels.some((m) => m.key === 'error') ||
-    modelProvider.embeddingModels.some((m) => m.key === 'error');
-
   return (
     <div
-      key={modelProvider.id}
-      className="border border-light-200 dark:border-dark-200 rounded-lg overflow-hidden bg-light-primary dark:bg-dark-primary"
+      role="group"
+      aria-label={`Подключение ${modelProvider.name}`}
+      className="overflow-hidden rounded-2xl border border-vane-outline-variant text-vane-on-surface"
     >
-      <div className="px-5 py-3.5 flex flex-row justify-between w-full items-center border-b border-light-200 dark:border-dark-200 bg-light-secondary/30 dark:bg-dark-secondary/30">
-        <div className="flex items-center gap-2.5">
-          <div className="p-1.5 rounded-md bg-sky-500/10 dark:bg-sky-500/10">
-            <Plug2 size={14} className="text-sky-500" />
-          </div>
-          <div className="flex flex-col">
-            <p className="text-sm lg:text-sm text-black dark:text-white font-medium">
-              {modelProvider.name}
-            </p>
-            {modelCount > 0 && (
-              <p className="text-[10px] lg:text-[11px] text-black/50 dark:text-white/50">
-                {modelCount} model{modelCount !== 1 ? 's' : ''} configured
-              </p>
-            )}
+      <div className="flex items-center justify-between gap-2 border-b border-vane-outline-variant bg-vane-surface-container-low px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="rounded-xl bg-vane-primary-tint p-2 text-vane-primary">
+            <Plug2 size={16} aria-hidden="true" />
+          </span>
+          <div className="min-w-0 break-words">
+            <p className="text-sm font-medium">{modelProvider.name}</p>
+            <p className="text-xs text-vane-on-surface-muted">Выбрано моделей: {modelCount}</p>
           </div>
         </div>
-        <div className="flex flex-row items-center gap-1">
-          <UpdateProvider
-            fields={fields}
-            modelProvider={modelProvider}
-            setProviders={setProviders}
-          />
-          <DeleteProvider
-            modelProvider={modelProvider}
-            setProviders={setProviders}
-          />
+        <div className="flex shrink-0 items-center">
+          <UpdateProvider fields={fields} modelProvider={modelProvider} setProviders={setProviders} />
+          <DeleteProvider modelProvider={modelProvider} setProviders={setProviders} />
         </div>
       </div>
-      <div className="flex flex-col gap-y-4 px-5 py-4">
-        <div className="flex flex-col gap-y-2">
-          <div className="flex flex-row w-full justify-between items-center">
-            <p className="text-[11px] lg:text-[11px] font-medium text-black/70 dark:text-white/70 uppercase tracking-wide">
-              Chat Models
-            </p>
-            {!modelProvider.chatModels.some((m) => m.key === 'error') && (
-              <AddModel
-                providerId={modelProvider.id}
-                setProviders={setProviders}
-                type="chat"
-              />
-            )}
-          </div>
-          <div className="flex flex-col gap-2">
-            {modelProvider.chatModels.some((m) => m.key === 'error') ? (
-              <div className="flex flex-row items-center gap-2 text-xs lg:text-xs text-red-500 dark:text-red-400 rounded-lg bg-red-50 dark:bg-red-950/20 px-3 py-2 border border-red-200 dark:border-red-900/30">
-                <AlertCircle size={16} className="shrink-0" />
-                <span className="break-words">
-                  {
-                    modelProvider.chatModels.find((m) => m.key === 'error')
-                      ?.name
-                  }
-                </span>
+      <div className="divide-y divide-vane-outline-variant px-4">
+        {(['chat', 'embedding'] as const).map(type => {
+          const models = type === 'chat' ? modelProvider.chatModels : modelProvider.embeddingModels;
+          const error = models.find(model => model.key === 'error');
+          return (
+            <div key={type} className="py-3">
+              <div className="flex flex-wrap items-center justify-between gap-x-2">
+                <h4 className="text-[13px] font-medium">
+                  {type === 'chat' ? 'Чат-модели' : 'Embedding-модели'}
+                </h4>
+                {(!error || type === 'embedding') && (
+                  <AddModel providerId={modelProvider.id} type={type} />
+                )}
               </div>
-            ) : modelProvider.chatModels.filter((m) => m.key !== 'error')
-                .length === 0 && !hasError ? (
-              <div className="flex flex-col items-center justify-center py-4 px-4 rounded-lg border-2 border-dashed border-light-200 dark:border-dark-200 bg-light-secondary/20 dark:bg-dark-secondary/20">
-                <p className="text-xs text-black/50 dark:text-white/50 text-center">
-                  No chat models configured
+              {error ? (
+                <p className="flex items-center gap-2 py-2 text-xs text-vane-error">
+                  <AlertCircle size={16} className="shrink-0" />{error.name}
                 </p>
-              </div>
-            ) : modelProvider.chatModels.filter((m) => m.key !== 'error')
-                .length > 0 ? (
-              <div className="flex flex-row flex-wrap gap-2">
-                {modelProvider.chatModels.map((model, index) => (
-                  <div
-                    key={`${modelProvider.id}-chat-${model.key}-${index}`}
-                    className="flex flex-row items-center space-x-1.5 text-xs lg:text-xs text-black/70 dark:text-white/70 rounded-lg bg-light-secondary dark:bg-dark-secondary px-3 py-1.5 border border-light-200 dark:border-dark-200"
-                  >
-                    <span>{model.name}</span>
-                    <button
-                      onClick={() => {
-                        handleModelDelete('chat', model.key);
-                      }}
-                      className="hover:text-red-500 dark:hover:text-red-400 transition-colors"
+              ) : models.length === 0 ? (
+                <p className="text-xs text-vane-on-surface-muted">Модели не выбраны</p>
+              ) : (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {models.map(model => (
+                    <span
+                      key={model.key}
+                      className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-xl bg-vane-surface-container-low py-1 pl-3 pr-1.5 text-xs"
                     >
-                      <X size={12} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-y-2">
-          <div className="flex flex-row w-full justify-between items-center">
-            <p className="text-[11px] lg:text-[11px] font-medium text-black/70 dark:text-white/70 uppercase tracking-wide">
-              Embedding Models
-            </p>
-            {!modelProvider.embeddingModels.some((m) => m.key === 'error') && (
-              <AddModel
-                providerId={modelProvider.id}
-                setProviders={setProviders}
-                type="embedding"
-              />
-            )}
-          </div>
-          <div className="flex flex-col gap-2">
-            {modelProvider.embeddingModels.some((m) => m.key === 'error') ? (
-              <div className="flex flex-row items-center gap-2 text-xs lg:text-xs text-red-500 dark:text-red-400 rounded-lg bg-red-50 dark:bg-red-950/20 px-3 py-2 border border-red-200 dark:border-red-900/30">
-                <AlertCircle size={16} className="shrink-0" />
-                <span className="break-words">
-                  {
-                    modelProvider.embeddingModels.find((m) => m.key === 'error')
-                      ?.name
-                  }
-                </span>
-              </div>
-            ) : modelProvider.embeddingModels.filter((m) => m.key !== 'error')
-                .length === 0 && !hasError ? (
-              <div className="flex flex-col items-center justify-center py-4 px-4 rounded-lg border-2 border-dashed border-light-200 dark:border-dark-200 bg-light-secondary/20 dark:bg-dark-secondary/20">
-                <p className="text-xs text-black/50 dark:text-white/50 text-center">
-                  No embedding models configured
-                </p>
-              </div>
-            ) : modelProvider.embeddingModels.filter((m) => m.key !== 'error')
-                .length > 0 ? (
-              <div className="flex flex-row flex-wrap gap-2">
-                {modelProvider.embeddingModels.map((model, index) => (
-                  <div
-                    key={`${modelProvider.id}-embedding-${model.key}-${index}`}
-                    className="flex flex-row items-center space-x-1.5 text-xs lg:text-xs text-black/70 dark:text-white/70 rounded-lg bg-light-secondary dark:bg-dark-secondary px-3 py-1.5 border border-light-200 dark:border-dark-200"
-                  >
-                    <span>{model.name}</span>
-                    <button
-                      onClick={() => {
-                        handleModelDelete('embedding', model.key);
-                      }}
-                      className="hover:text-red-500 dark:hover:text-red-400 transition-colors"
-                    >
-                      <X size={12} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-          </div>
-        </div>
+                      <span className="min-w-0 break-words">{model.name}</span>
+                      <button
+                        type="button"
+                        aria-label={`Убрать ${model.name}`}
+                        onClick={() => handleModelDelete(type, model.key)}
+                        className="shrink-0 rounded-full p-1 text-vane-on-surface-muted hover:bg-vane-surface-container hover:text-vane-error"
+                      >
+                        <X size={13} aria-hidden="true" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

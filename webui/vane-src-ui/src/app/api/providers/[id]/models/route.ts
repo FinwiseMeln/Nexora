@@ -2,6 +2,21 @@ import ModelRegistry from '@/lib/models/registry';
 import { Model } from '@/lib/models/types';
 import { NextRequest } from 'next/server';
 
+export const GET = async (_req: Request, { params }: { params: Promise<{ id: string }> }) => {
+  try {
+    return Response.json(await new ModelRegistry().getProviderModelCatalog((await params).id));
+  } catch { return Response.json({ message: 'Не удалось получить каталог моделей. Проверьте подключение и повторите.' }, { status: 502 }); }
+};
+
+export const PUT = async (req: Request, { params }: { params: Promise<{ id: string }> }) => {
+  try {
+    const body = await req.json();
+    if (body.type !== 'chat' && body.type !== 'embedding') return Response.json({ message: 'Неверный тип модели' }, { status: 400 });
+    await new ModelRegistry().setProviderModelSelection((await params).id, body.type, body.keys);
+    return Response.json({ message: 'Выбор моделей сохранён' });
+  } catch { return Response.json({ message: 'Не удалось сохранить выбор. Проверьте список моделей.' }, { status: 400 }); }
+};
+
 export const POST = async (
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -12,7 +27,7 @@ export const POST = async (
     const body: Partial<Model> & { type: 'embedding' | 'chat' } =
       await req.json();
 
-    if (!body.key || !body.name) {
+    if (typeof body.key !== 'string' || !body.key.trim() || typeof body.name !== 'string' || !body.name.trim() || (body.type !== 'chat' && body.type !== 'embedding')) {
       return Response.json(
         {
           message: 'Key and name must be provided',
@@ -57,7 +72,7 @@ export const DELETE = async (
 
     const body: { key: string; type: 'embedding' | 'chat' } = await req.json();
 
-    if (!body.key) {
+    if (!body.key || (body.type !== 'chat' && body.type !== 'embedding')) {
       return Response.json(
         {
           message: 'Key and name must be provided',
@@ -74,7 +89,7 @@ export const DELETE = async (
 
     return Response.json(
       {
-        message: 'Model added successfully',
+        message: 'Model removed from selection',
       },
       {
         status: 200,

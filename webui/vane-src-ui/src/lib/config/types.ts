@@ -1,4 +1,5 @@
 import { Model } from '../models/types';
+import type { ModelSelection } from '../models/selection';
 
 type BaseUIConfigField = {
   name: string;
@@ -56,6 +57,7 @@ type ConfigModelProvider = {
   type: string;
   chatModels: Model[];
   embeddingModels: Model[];
+  modelSelection?: ModelSelection;
   config: { [key: string]: any };
   hash: string;
 };
