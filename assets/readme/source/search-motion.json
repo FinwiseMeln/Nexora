@@ -1,0 +1,17 @@
+{
+  "width": 1200,
+  "fps": 25,
+  "duration": 5.6,
+  "colors": 256,
+  "dither": "none",
+  "clip_to_base_alpha": true,
+  "max_size_mb": 2,
+  "reveals": [
+    {"id": "to-web", "axis": "x", "start": 0.32, "end": 1.16, "exit": {"start": 4.68, "end": 5.36}},
+    {"id": "to-answer", "axis": "x", "start": 1.56, "end": 2.4, "exit": {"start": 4.76, "end": 5.44}}
+  ],
+  "layers": [
+    {"id": "sources", "enter": {"start": 1, "end": 1.8, "from": [0, 16]}, "exit": {"start": 4.72, "end": 5.4, "to": [0, -6]}},
+    {"id": "citation", "enter": {"start": 2.24, "end": 3.04, "from": [0, 18]}, "exit": {"start": 4.8, "end": 5.48, "to": [0, -6]}}
+  ]
+}

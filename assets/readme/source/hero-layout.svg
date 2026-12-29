@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1200" height="380" viewBox="0 0 1200 380" role="img" aria-labelledby="title desc">
+  <title id="title">Nexora · Поиск с источниками</title>
+  <desc id="desc">Вершина Эвереста отмечена на фоне красного солнца. Поисковый запрос из руководства Nexora посвящён измерению её высоты.</desc>
+  <defs>
+    <clipPath id="edge"><rect width="1200" height="380" rx="26"/></clipPath>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#ae1820"/>
+      <stop offset="1" stop-color="#e46846"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#edge)" font-family="Segoe UI, Arial, sans-serif">
+    <rect width="1200" height="380" fill="#fcf9f5"/>
+    <g id="everest">
+      <circle cx="875" cy="200" r="148" fill="url(#sun)"/>
+      <g stroke="#fcf9f5" opacity=".85" stroke-linecap="round">
+        <path d="M693 168h110m-69 7h41m205-21h74m-88 7h30" stroke-width="2"/>
+        <path d="M711 185h49m200-45h53m-272 57h43"/>
+      </g>
+      <image x="-2" y="-2" width="1204" height="384" preserveAspectRatio="none" xlink:href="hero-subject.png"/>
+      <g id="measurement">
+        <path d="M891 104 946 49H1150" fill="none" stroke="#41262a" stroke-width="2"/>
+        <path d="M891 104 925 70" fill="none" stroke="#fff6ec" stroke-width="2"/>
+        <circle cx="891" cy="104" r="7" fill="#fcf9f5" stroke="#93000b" stroke-width="3"/>
+        <text x="1149" y="87" text-anchor="end" font-size="28" font-weight="600" fill="#93000b">8 848,86 м</text>
+      </g>
+    </g>
+    <g id="wordmark">
+      <text x="49" y="206" font-size="156" font-weight="700" letter-spacing="-8" fill="#241f20">Nexora</text>
+      <g transform="translate(565 92)">
+        <rect width="57" height="52" rx="15" fill="#93000b"/>
+        <text x="28.5" y="36" text-anchor="middle" font-size="30" font-weight="600" fill="#ffffff">[1]</text>
+      </g>
+      <text x="61" y="275" font-size="46" letter-spacing="-1" fill="#502e30">Поиск с источниками</text>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="258" viewBox="0 0 1200 258"
+     role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">От вопроса к источнику</title>
+  <desc id="desc">Иллюстрация поиска. На вопрос о высоте Эвереста после поиска по вебу появляется ответ 8 848,86 м с номером источника.</desc>
+  <rect width="1200" height="258" rx="26" fill="#172642"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M313 93H509M691 93H887" stroke="#7989a6" stroke-width="3" stroke-dasharray="2 12"/>
+    <g id="question" transform="translate(222 93)" stroke-width="5">
+      <circle cx="-8" cy="-6" r="43" stroke="#fcf9f5"/>
+      <path d="M24 25 51 52" stroke="#ffad96" stroke-width="11"/>
+      <path d="M-36 9 -21 -9 -13 -1 1 -24 21 9Z" fill="#ffad96" stroke="#ffad96" stroke-width="3"/>
+      <path d="M-7 -11 -1 -8 4 -13 9 -10" stroke="#172642" stroke-width="3"/>
+    </g>
+    <g id="web" transform="translate(600 93)" stroke="#c1cee6" stroke-width="4">
+      <circle r="46"/>
+      <ellipse rx="21" ry="46"/>
+      <path d="M-45 0H45M-39 -24Q0 -14 39 -24M-39 24Q0 14 39 24"/>
+    </g>
+    <g transform="translate(978 93)" stroke="#c1cee6" stroke-width="4">
+      <rect x="-44" y="-47" width="88" height="94" rx="13"/>
+      <path d="M-25 -23H23 M-25 -4H23 M-25 15H-6"/>
+    </g>
+    <g stroke="#ffad96" stroke-width="5">
+      <path id="to-web" d="M313 93H508M493 80 508 93 493 106"/>
+      <path id="to-answer" d="M692 93H887M872 80 887 93 872 106"/>
+    </g>
+    <g id="sources" fill="#ffad96" stroke="#172642" stroke-width="4">
+      <circle cx="580" cy="73" r="10"/><circle cx="646" cy="93" r="10"/><circle cx="580" cy="113" r="10"/>
+    </g>
+    <g id="citation" transform="translate(1014 126)">
+      <rect x="-32" y="-26" width="64" height="52" rx="14" fill="#ffad96" stroke="#172642" stroke-width="4"/>
+      <text y="10" fill="#172642" text-anchor="middle" font-weight="700" font-size="30">[1]</text>
+    </g>
+  </g>
+  <g text-anchor="middle" fill="#fcf9f5" font-size="39" font-weight="600" letter-spacing="-0.7">
+    <text x="222" y="207">Высота Эвереста?</text>
+    <text x="600" y="207">Поиск по вебу</text>
+    <text x="978" y="207">8 848,86 м</text>
+  </g>
+</svg>
