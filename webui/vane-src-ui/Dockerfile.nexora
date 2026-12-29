@@ -1,31 +1,25 @@
-FROM itzcrazykns1337/vane@sha256:a8555014a50eb23712ff3e49653872deb7517b44a72801440f136481eb436951 AS builder
-
+FROM node:24.5.0-bookworm@sha256:14fe96d5b60b7fe5ac5eeed9e5866a23412cb8503d8a2fd215f6a923cca6de58 AS base
 WORKDIR /home/vane
+ENV NEXT_TELEMETRY_DISABLED=1 DOCKER=true
 
-# Start from clean app directories while reusing the pinned image's preinstalled node_modules.
-RUN rm -rf /home/vane/.next /home/vane/public /home/vane/src /home/vane/drizzle /home/vane/server.js /home/vane/data
-
-COPY tsconfig.json next.config.mjs next-env.d.ts postcss.config.js drizzle.config.ts tailwind.config.ts package.json yarn.lock ./
+FROM base AS builder
+ENV npm_config_nodedir=/usr/local
+COPY package.json yarn.lock ./
+RUN sed -i 's|https://registry.yarnpkg.com/|https://registry.npmjs.org/|g' yarn.lock && yarn install --frozen-lockfile --network-timeout 180000
+COPY tsconfig.json next.config.mjs next-env.d.ts postcss.config.js drizzle.config.ts tailwind.config.ts ./
 COPY src ./src
 COPY public ./public
 COPY drizzle ./drizzle
+RUN mkdir -p data && yarn build
 
-RUN mkdir -p /home/vane/data
-ENV NEXT_TELEMETRY_DISABLED=1
-RUN yarn build
-
-FROM itzcrazykns1337/vane@sha256:a8555014a50eb23712ff3e49653872deb7517b44a72801440f136481eb436951
-
+FROM mcr.microsoft.com/playwright:v1.59.1-noble@sha256:b0ab6f3cb99aa7803adbc14d9027ec1785fc6e433b97e134e0f8fe61683b6b53
 WORKDIR /home/vane
-
-# Replace only compiled app assets; keep pinned OS, Python, SearXNG, Playwright, and node_modules cache.
-RUN rm -rf /home/vane/.next /home/vane/public /home/vane/server.js
-
-COPY --from=builder /home/vane/public ./public
-COPY --from=builder /home/vane/.next/static ./public/_next/static
+COPY --from=builder /usr/local/bin/node /usr/local/bin/node
 COPY --from=builder /home/vane/.next/standalone ./
-COPY --from=builder /home/vane/drizzle ./drizzle
-COPY --from=builder /home/vane/package.json ./package.json
-
-LABEL org.nexora.vane.base="9e8d883768c43520464345fefe58654f5cee451b"
-LABEL org.nexora.vane.build="source"
+COPY --from=builder /home/vane/.next/static ./.next/static
+COPY public ./public
+COPY drizzle ./drizzle
+ENV NEXT_TELEMETRY_DISABLED=1 DOCKER=true
+ENV HOSTNAME=0.0.0.0 PORT=3000
+EXPOSE 3000
+CMD ["node","server.js"]

@@ -1,0 +1,15 @@
+**
+!package.json
+!yarn.lock
+!tsconfig.json
+!next.config.mjs
+!next-env.d.ts
+!postcss.config.js
+!drizzle.config.ts
+!tailwind.config.ts
+!src/**
+!public/**
+!drizzle/**
+**/.env*
+**/*.key
+**/*.pem

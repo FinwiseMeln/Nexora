@@ -1,8 +1,13 @@
 @echo off
 setlocal EnableExtensions
-docker compose -p nexora-vane -f "%~dp0webui\vane\compose.yaml" stop vane
+docker container inspect Nexora-Vane >nul 2>&1
 if errorlevel 1 (
-  echo Check Docker Desktop and the Vane configuration.
+  docker compose -p nexora-vane -f "%~dp0webui\vane\compose.yaml" stop
+) else (
+  docker stop Nexora-Vane
+)
+if errorlevel 1 (
+  echo Check Docker Desktop.
   if /i not "%~1"=="--no-browser" pause
   exit /b 1
 )

@@ -1,0 +1,7 @@
+services:
+  vane:
+    secrets:
+      - tokenharbor
+secrets:
+  tokenharbor:
+    environment: TOKENHARBOR_API_KEY

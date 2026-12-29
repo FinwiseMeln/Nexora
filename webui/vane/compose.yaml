@@ -1,48 +1,51 @@
 name: nexora-vane
 services:
+  search:
+    image: searxng/searxng@sha256:65fbc80818551d6709ec3e231a4c33fa10fa51102be750fae1cffa0f5d29103b
+    restart: 'on-failure:3'
+    volumes:
+      - ./engines.yml:/config/engines.yml:ro
+      - search_config:/etc/searxng
+      - search_cache:/var/cache/searxng
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        # The pinned SearXNG build has no native Reddit engine.
+        sed -e 's/, reddit,/,/' -e '/^  - name: reddit$/,+2d' /config/engines.yml > /etc/searxng/settings.yml
+        printf '\nserver:\n  secret_key: "%s"\n' "$$(cat /proc/sys/kernel/random/uuid)" >> /etc/searxng/settings.yml
+        exec /usr/local/searxng/entrypoint.sh
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
   vane:
-    container_name: Nexora-Vane
-    image: sha256:5107d2808403e0af8b3770a01b93d819d1bd8d6675618a9ce842ce38e1d94f00
-    pull_policy: never
+    build:
+      context: ../vane-src-ui
+      dockerfile: Dockerfile.nexora
+    depends_on:
+      search:
+        condition: service_healthy
     restart: 'on-failure:3'
     ports:
-      - '127.0.0.1:3030:3000'
+      - '127.0.0.1:${VANE_PORT:-3030}:3000'
     volumes:
-      - type: bind
-        source: ../private/vane-ui/tokenharbor.key
-        target: /run/secrets/tokenharbor
-        read_only: true
-        bind:
-          create_host_path: false
-      - ./engines.yml:/lab/engines.yml:ro
-      - ./boot-source.sh:/lab/boot-source.sh:ro
       - data:/home/vane/data
       - uploads:/home/vane/uploads
       - embeddings:/home/vane/node_modules/@huggingface/transformers/.cache
     environment:
-      VANE_MANUAL: '1'
-      NEXT_TELEMETRY_DISABLED: '1'
+      SEARXNG_API_URL: http://search:8080
       OMP_NUM_THREADS: '2'
-      HOSTNAME: 0.0.0.0
-    mem_limit: 2304m
-    cpus: 2.0
-    pids_limit: 384
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/providers').then(r=>process.exit(r.ok?0:1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
     logging:
       driver: none
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:3000/api/providers"]
-      interval: 10s
-      timeout: 5s
-      start_period: 40s
-      retries: 4
-    command: [sh, /lab/boot-source.sh]
 volumes:
   data:
-    external: true
-    name: iishko-vane_data
   uploads:
-    external: true
-    name: iishko-vane_uploads
   embeddings:
-    external: true
-    name: iishko-vane_embeddings
+  search_config:
+  search_cache:

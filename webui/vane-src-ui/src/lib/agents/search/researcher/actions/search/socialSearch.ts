@@ -44,19 +44,26 @@ const socialSearchAction: ResearchAction<typeof schema> = {
       llm: additionalConfig.llm,
       embedding: additionalConfig.embedding,
       mode: additionalConfig.mode,
-      queries: input.queries,
+      queries: input.queries.map((q) => `site:reddit.com ${q}`),
       researchBlock: researchBlock,
       session: additionalConfig.session,
       originalQuery: additionalConfig.originalQuery,
       signal: additionalConfig.signal,
       searchConfig: {
-        engines: ['reddit'],
+        engines: ['bing', 'yandex'],
       },
     });
 
     return {
       type: 'search_results',
-      results: outcome.results,
+      results: outcome.results.filter((result) => {
+        try {
+          const host = new URL(result.metadata.url).hostname;
+          return host === 'reddit.com' || host.endsWith('.reddit.com');
+        } catch {
+          return false;
+        }
+      }),
       failedSources: outcome.failedSources,
     };
   },

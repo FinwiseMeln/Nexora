@@ -3,3 +3,4 @@
 *.woff2 binary
 *.otf binary
 *.zip binary
+webui/vane/engines.yml text eol=lf
