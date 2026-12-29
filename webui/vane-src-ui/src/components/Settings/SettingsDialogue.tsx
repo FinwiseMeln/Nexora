@@ -158,7 +158,7 @@ const SettingsDialogue = ({
                     Версия: {process.env.NEXT_PUBLIC_VERSION}
                   </p>
                   <a
-                    href="https://github.com/itzcrazykns/vane"
+                    href="https://github.com/FinwiseMeln/Nexora"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 hover:text-vane-on-surface transition-colors duration-state-change"
