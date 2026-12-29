@@ -1,0 +1,13 @@
+# The runner sets both variables when recreating the isolated Vane service.
+services:
+  vane:
+    image: ${VANE_TRANSFER_IMAGE:-nexora-vane:b-stage5-1m}
+    volumes:
+      - ./${VANE_TRANSFER_BOOT:-../../vane/boot-src.sh}:/lab/boot.sh:ro
+  bridge:
+    environment:
+      VANE_CASES_PATH: /lab/transfer_cases.json
+    volumes:
+      - ./transfer_cases.json:/lab/transfer_cases.json:ro
+      - ./transfer_bridge.py:/app/transfer_bridge.py:ro
+    command: [python, -B, -m, uvicorn, transfer_bridge:app, --host, 0.0.0.0, --port, '4000', --no-access-log, --log-level, critical]

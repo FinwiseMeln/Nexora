@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vane · Руководство по поиску и моделям</title>
+<style>
+@font-face{font-family:Onest;src:url(webui/vane-src-ui/public/fonts/onest-cyrillic.woff2);unicode-range:U+0400-045F,U+0490-0491}
+@font-face{font-family:Onest;src:url(webui/vane-src-ui/public/fonts/onest-latin.woff2)}
+*{box-sizing:border-box}html{scroll-padding-top:30px;background:#f6f7fc;color:#1a1d3d;font:16px/1.58 Onest,"Segoe UI",sans-serif;--violet:#5031ce;--line:#e1e3f1;--sub:#535b76}body{margin:0}a{color:var(--violet);text-underline-offset:3px}button,input{font:inherit;color:inherit}button,a{touch-action:manipulation}button{cursor:pointer}button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #ff9444;outline-offset:3px}
+.layout{max-width:1370px;margin:auto;padding:28px clamp(16px,3vw,50px) 80px;display:grid;grid-template-columns:244px minmax(0,1fr);gap:clamp(24px,4vw,64px)}
+aside{position:sticky;top:22px;max-height:calc(100vh - 42px);overflow:auto;align-self:start;padding:5px 5px 15px;scrollbar-width:thin}
+.brand,.row,.nav a,.actions,.steps li,.chip{display:flex;align-items:center;gap:12px}.brand{font-weight:800;font-size:26px;letter-spacing:-1px;color:inherit;text-decoration:none}.brand small{font-size:12px;color:var(--sub);letter-spacing:.4px;border-left:1px solid #cdd1e2;padding-left:12px}
+.find{position:relative;margin:25px 0 10px}input{padding:11px 48px 11px 14px;border:1px solid #d4d8e9;background:white;width:100%;border-radius:13px;font-size:14px}kbd{position:absolute;right:10px;top:10px;font:12px/22px monospace;color:var(--sub);pointer-events:none}.nav a{color:#4b526f;text-decoration:none;border-radius:11px;padding:8px 10px;font-size:14px;margin:2px 0}.nav a:hover,.nav a.active{color:#4720cb;background:#e8e4ff}.nav span{font:12px monospace;opacity:.8}.nav strong,.eyebrow{display:block;font-size:11px;font-weight:750;letter-spacing:1.6px;text-transform:uppercase}.nav strong{padding:18px 10px 5px;color:#6e7590}.open,.cta,.pill,.copy,#menu,.print{border:0;text-decoration:none;font-weight:650;border-radius:13px;padding:11px 17px;font-size:14px;display:inline-block}.open{display:flex;justify-content:space-between;background:#201e44;color:white;margin-top:24px}.print{background:none;color:var(--sub);width:100%}#menu{display:none}
+.hero{position:relative;overflow:hidden;background:linear-gradient(115deg,#281573,#5930df 64%,#7346f5);color:white;border-radius:30px;padding:clamp(27px,4vw,56px);isolation:isolate}.hero svg{width:41%;position:absolute;right:-2%;top:50%;transform:translateY(-50%);z-index:-1}.eyebrow{color:#76ffda}.hero h1{font-size:clamp(42px,4.6vw,68px);line-height:1.02;letter-spacing:-.045em;margin:24px 0 18px}.hero p{color:#f0eaff;max-width:61%;margin:0 0 26px}.cta{color:#172349;background:#85ffda}.ghost{color:white;background:#ffffff17;border:1px solid #ffffff54}.actions{flex-wrap:wrap}.cta:hover,.open:hover,.copy:hover{filter:brightness(.94)}
+section{background:white;border-radius:24px;padding:clamp(21px,3.3vw,44px);margin-top:22px;border:1px solid var(--line);overflow-wrap:anywhere}section:target{border-color:#a598f7}.num{font:bold 13px monospace;color:var(--violet);background:#eeeaff;padding:8px 10px;border-radius:10px;flex:none}h2,h3,h4{line-height:1.2;letter-spacing:-.025em;margin:0}h2{font-size:clamp(25px,2.7vw,36px)}h3{font-size:21px;margin:28px 0 10px}p{margin:12px 0}p,li,td,dd{color:#414961}b,strong,dt{color:#1b2042}.lead{color:var(--sub);font-size:17px;margin:15px 0 24px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:20px}.box,.note,.sample,.demo{padding:20px;border-radius:17px;background:#f0edff}.box h3{margin:10px 0;font-size:20px}.box p,.note,.sample,.demo,td,dd,li{font-size:15px}.box:nth-child(2),.note{background:#dcfaf2}.box:nth-child(3),.warn{background:#fff0db}.box p:last-child,.note p:last-child,section>:last-child,details p:last-child{margin-bottom:0}.box small{font-weight:700;letter-spacing:.6px}.note,.sample,.demo{margin-top:19px}.note{border-left:4px solid #13b495}.warn{border-color:#ff943b}.steps{list-style:none;padding:0;counter-reset:step}.steps li{align-items:flex-start;counter-increment:step;margin:15px 0}.steps li:before{content:counter(step);flex:none;background:#eeeaff;color:var(--violet);font-weight:bold;text-align:center;width:29px;line-height:29px;border-radius:50%}
+code{font: .91em/1.45 Consolas,monospace;color:#4c2aac;background:#f0edff;padding:2px 5px;border-radius:6px;overflow-wrap:anywhere}.sample,.demo{background:#202244;color:white}.sample p,.demo p,.demo b,.demo strong,.sample b{color:white}.sample .row{justify-content:space-between}.copy{background:#ffffff1c;color:white;padding:7px 12px;font-size:13px}.pill{padding:8px 13px;border:1px solid #d6d9e9;background:white;color:#363b57;margin:3px 0}.pill[aria-pressed=true]{background:#5633d6;color:white;border-color:#5633d6}.choice{display:flex;gap:7px;flex-wrap:wrap;margin-top:14px}.demo span{color:#9bf8de}.demo dl{grid-template-columns:1fr 1.6fr;margin:12px 0}.demo dt{color:#c4c8ef}.demo dd{color:white}.demo dt,.demo dd{border-color:#ffffff26}
+dl{display:grid;grid-template-columns:minmax(120px,30%) 1fr}dt,dd{margin:0;padding:13px 9px 13px 0;border-bottom:1px solid var(--line)}table{width:100%;text-align:left;border-collapse:collapse;margin:17px 0}th,td{padding:13px 12px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:13px;background:#f3f4fb}td:first-child{font-weight:650;color:#29274d;width:25%}details{border-top:1px solid var(--line);padding:15px 0}summary{cursor:pointer;font-weight:650;color:#302565}summary::marker{color:#6946dc}ul{padding-left:20px}li+li{margin-top:9px}footer{display:flex;justify-content:space-between;gap:10px;padding:22px 6px;color:var(--sub);font-size:14px}#results a{display:block;border-bottom:1px solid var(--line);font-size:14px;text-decoration:none;padding:12px 3px}#results small{display:block;color:var(--sub)}[hidden]{display:none!important}#progress{position:fixed;top:0;left:0;height:3px;background:#6d4bfa;z-index:6}
+@media(max-width:1100px){.layout{grid-template-columns:211px minmax(0,1fr);gap:20px}.grid{grid-template-columns:1fr}.box{padding:16px}.box h3{display:inline;margin-left:10px}.hero svg{width:36%}.hero p{max-width:70%}}
+@media(max-width:840px){html{scroll-padding-top:84px}.layout{display:block;padding-top:0}aside{position:sticky;top:0;background:#f6f7fc;max-height:85vh;z-index:5;padding:11px 3px}.brand{font-size:22px}.brand svg{width:32px}#menu{display:block;margin-left:auto;background:#ece7ff;color:#462bbb}.mobile{display:flex;align-items:center}aside:not(.expanded) .panel{display:none}.hero{margin-top:8px}.grid{grid-template-columns:1fr}.hero svg{width:38%}.hero p{max-width:65%}}
+@media(max-width:570px){body{font-size:15px}.layout{padding-inline:11px}.hero{border-radius:22px;padding:25px 20px}.hero svg{width:120px;top:40px;right:-29px}.hero p{max-width:100%}.hero h1{font-size:37px;margin-top:35px}.hero .eyebrow{font-size:10px}.cta{font-size:13px;padding:10px 12px}.actions{gap:7px}section{padding:21px 16px;margin-top:13px}dl,.demo dl{display:block}dt,.demo dt{border:0;padding-bottom:2px}dd{padding-top:3px}th,td{padding:10px 5px;font-size:14px}.box h3{font-size:17px}h2{font-size:24px}.note,.demo,.sample{padding:15px}.row{gap:8px}.lead{font-size:16px}}
+@media print{aside,#progress,button,.actions,.choice,.copy,footer{display:none!important}.layout{display:block;padding:0}.hero{padding:0;background:white;color:black}.hero svg{display:none}.hero p,.hero .eyebrow,.demo *,.sample *{color:#222!important}.hero h1{font-size:30px}section{padding:10px 0;border:none}body,html,.demo,.sample{background:white;color:black}h2,h3,summary{break-after:avoid}.box,li,tr,.note,.sample,.demo{break-inside:avoid}}
+</style>
+</head>
+<body id="top">
+<div id="progress"></div>
+<div class="layout">
+<aside><div class="mobile"><a class="brand" href="#top"><svg width="39" height="39" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="13" fill="#5532d4"/><circle cx="20" cy="20" r="13" fill="none" stroke="#fff" stroke-width="2"/><path d="M28 11 23 23 11 29 17 17Z" fill="#8affdc"/><circle cx="20" cy="20" r="2" fill="#33159a"/></svg>Vane <small>Справка</small></a><button id="menu" aria-expanded="false">Разделы</button></div>
+<div class="panel"><div class="find"><input type="search" aria-label="Поиск по справке" placeholder="Найти в справке" id="find"><kbd>Ctrl K</kbd></div><div id="results" aria-live="polite"></div>
+<nav class="nav"><strong>Первые шаги</strong>
+<a href="#start"><span>01</span>Быстрый старт</a><a href="#mode"><span>02</span>Режимы поиска</a><a href="#sources"><span>03</span>Выбор источников</a>
+<strong>Модели и API</strong><a href="#models"><span>04</span>Две роли моделей</a><a href="#api"><span>05</span>Подключить API</a><a href="#local"><span>06</span>Локальные модели</a><a href="#vectors"><span>07</span>Transformers</a>
+<strong>Работа с Vane</strong><a href="#settings"><span>08</span>Все настройки</a><a href="#features"><span>09</span>Чаты и материалы</a><a href="#privacy"><span>10</span>Данные и расходы</a><a href="#help"><span>11</span>Если что-то не так</a></nav>
+<a class="open" href="http://127.0.0.1:3030/" target="_blank" rel="noopener">Открыть Vane <span>↗</span></a><button class="print">Печать / PDF</button></div></aside>
+<main>
+<header class="hero">
+<svg viewBox="0 0 360 390" aria-hidden="true">
+<defs><linearGradient id="disc" x2=".8" y2="1"><stop stop-color="#ece9ff"/><stop offset="1" stop-color="#b9adff"/></linearGradient><pattern id="dots" width="15" height="15" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.1" fill="#fff" opacity=".38"/></pattern></defs>
+<circle cx="196" cy="188" r="178" fill="url(#dots)"/><g transform="rotate(-23 177 199)" fill="none" stroke="#b2a8ff"><ellipse cx="177" cy="199" rx="182" ry="91"/><ellipse cx="177" cy="199" rx="158" ry="147" stroke-dasharray="4 7"/></g>
+<circle cx="174" cy="204" r="111" fill="#2e168c"/><circle cx="174" cy="193" r="111" fill="url(#disc)"/><circle cx="174" cy="193" r="94" fill="#301784"/><circle cx="174" cy="193" r="83" fill="none" stroke="#9c8df4" stroke-width="6" stroke-dasharray="1.6 9.26"/><path d="M174 128V258M109 193H239" stroke="#806cd5" stroke-dasharray="3 4"/><path d="M226 129 192 209 122 257 156 177Z" fill="#ffad75"/><path d="M226 129 192 209 156 177Z" fill="#80ffda"/><circle cx="174" cy="193" r="13" fill="white"/><circle cx="174" cy="193" r="6" fill="#2e168c"/>
+<g fill="#89ffdf"><path d="M78 29Q82 55 108 59Q82 63 78 89Q74 63 48 59Q74 55 78 29"/><circle cx="295" cy="254" r="9"/></g><circle cx="48" cy="268" r="14" fill="#ffa670"/><path d="M273 292Q276 315 299 318Q276 321 273 344Q270 321 247 318Q270 315 273 292" fill="#fff"/><circle cx="299" cy="101" r="16" fill="none" stroke="#ffb894" stroke-width="6"/>
+</svg>
+<span class="eyebrow">Nexora &nbsp; / &nbsp; Руководство Vane</span>
+<h1>От вопроса<br>к источникам</h1><p>Задайте первый вопрос, проверьте ссылки и подключите свою модель. Начать можно с уже выбранных настроек.</p>
+<div class="actions"><a class="cta" href="#start">Начать за 3 шага ↓</a><a class="cta ghost" href="#api">Настроить API</a></div>
+</header>
+<section id="start"><div class="row"><span class="num">01</span><h2>Первый поиск</h2></div>
+<p class="lead">Этот маршрут подходит для уже настроенной установки Nexora на Windows. Если открыли только исходники из Git, сначала прочтите README в корне проекта.</p>
+<ol class="steps"><li><div><b>Запустите Docker Desktop.</b> Дождитесь готовности движка. В папке проекта дважды нажмите <code>Vane.bat</code>. Окно запуска проверит готовность сервиса и откроет <a href="http://127.0.0.1:3030/" target="_blank" rel="noopener">127.0.0.1:3030</a>.</div></li>
+<li><div><b>На главной выберите «Баланс» и «Веб».</b> Справа от источников проверьте имя чат-модели. Если список пуст, перейдите к <a href="#api">подключению провайдера</a>. Для смыслового поиска оставьте <b>Transformers → MiniLM L12 Q8</b>.</div></li>
+<li><div><b>Вставьте вопрос и нажмите стрелку отправки.</b> Откройте ссылку по номеру возле важного факта. Сверьте дату и формулировку с оригиналом. Уточнение можно отправить в том же чате.</div></li></ol>
+<div class="sample"><div class="row"><b>Попробуйте этот вопрос</b><button class="copy">Скопировать</button></div><p>Чем солнечное затмение отличается от лунного? Объясни простыми словами, приведи два примера и дай ссылки на материалы обсерваторий.</p></div>
+<div class="note"><b>Закончили работу?</b> Закрытие вкладки оставляет сервис запущенным. Файл <code>Vane-stop.bat</code> останавливает Vane и сохраняет данные. Для следующего запуска снова откройте <code>Vane.bat</code>.</div></section>
+
+<section id="mode"><div class="row"><span class="num">02</span><h2>Какой режим выбрать</h2></div>
+<p class="lead">Режим определяет глубину работы. Источники задают область поиска. Модель отвечает за то, как Vane сформулирует запросы и объяснит результат.</p>
+<div class="grid">
+<div class="box"><small>01 / ДО 2 ЦИКЛОВ</small><h3>Скорость</h3><p>Уточнить один факт, найти официальный сайт или быстро понять термин. Вопрос лучше сделать узким.</p><p><b>Пример</b><br>Где скачать инструкцию для конкретной модели принтера?</p></div>
+<div class="box"><small>02 / ДО 6 ЦИКЛОВ</small><h3>Баланс</h3><p>Повседневный поиск, объяснение темы и сравнение нескольких вариантов. Хорошая отправная точка для новичка.</p><p><b>Пример</b><br>Какие два монитора лучше подходят для обработки фото?</p></div>
+<div class="box"><small>03 / ДО 10 ЦИКЛОВ</small><h3>Качество</h3><p>Найти первоисточник, сопоставить версии документа, разобраться в противоречиях. Может потребовать больше времени и запросов.</p><p><b>Пример</b><br>Как менялись сроки миссии и где опубликованы новые даты?</p></div></div>
+<p>Числа показывают верхнюю границу циклов исследования в этой сборке. Vane может завершить работу раньше. В одном цикле возможны несколько обращений к модели. Глубокий режим тоже требует проверки ссылок.</p>
+<h3>Подберите настройки под задачу</h3><div class="choice" id="tasks" aria-label="Задача"><button class="pill" aria-pressed="true">Быстрый факт</button><button class="pill" aria-pressed="false">Сравнение</button><button class="pill" aria-pressed="false">Исследование</button><button class="pill" aria-pressed="false">Отзывы</button><button class="pill" aria-pressed="false">Документ</button></div>
+<div class="sample" aria-live="polite"><div class="row"><b id="pick">Скорость · Веб</b><button class="copy">Скопировать</button></div><p id="example">Какова высота Эвереста по последнему совместному измерению Непала и Китая? Дай дату и ссылку на первоисточник.</p></div><p>Кнопки в справке показывают пример. Режим и источники выберите в строке запроса Vane.</p></section>
+
+<section id="sources"><div class="row"><span class="num">03</span><h2>Где искать информацию</h2></div>
+<p class="lead">Включайте источники для конкретного вопроса. На узком экране откройте меню со значком глобуса.</p>
+<dl><dt>Веб</dt><dd>Сайты организаций, справочники, документация и новости. Начните с одного этого источника. В составе общего поиска доступны Bing, Mwmbl и Яндекс.</dd>
+<dt>Наука</dt><dd>Публикации через arXiv, Google Scholar и PubMed. Подходит для обзоров и поиска методов исследования. Добавьте «Веб», если нужны документы регуляторов или университетов. Препринт может ещё не пройти рецензирование.</dd>
+<dt>Соцсети</dt><dd>Обсуждения на Reddit. Полезны для поиска практических проблем и обходных решений. Сочетайте с «Веб», чтобы сверить советы с документацией. Личный отзыв отражает опыт конкретного автора.</dd></dl>
+<h3>Почему не включить всё сразу?</h3><p>Для расписания музея достаточно его сайта. Научные статьи и обсуждения добавят лишние материалы. При выборе ноутбука полезны и характеристики производителя, и жалобы владельцев. Попросите разделить эти два вида сведений.</p>
+<div class="note"><b>Дайте поиску ориентиры.</b> Добавьте регион, дату, версию продукта и критерии сравнения. Если нужна конкретная страница, вставьте её URL. Для сложного запроса укажите, какой источник считать первичным.</div></section>
+
+<section id="models"><div class="row"><span class="num">04</span><h2>Почему в настройках две модели</h2></div>
+<p class="lead">Откройте «Настройки → Модели». Два выпадающих списка находятся вверху. Карточки подключений расположены ниже.</p>
+<table><thead><tr><th>Поле</th><th>За что отвечает</th><th>С чего начать</th></tr></thead><tbody>
+<tr><td>Select Chat Model</td><td>Понимает вопрос, использует инструменты, составляет запросы и пишет ответ.</td><td>Выберите доступную модель Token Harbor или своего провайдера.</td></tr>
+<tr><td>Select Embedding Model</td><td>Преобразует тексты в числа, чтобы искать похожие по смыслу фрагменты.</td><td>Transformers → MiniLM L12 Q8.</td></tr></tbody></table>
+<h3>Провайдер, модель и ключ</h3><p><b>Провайдер</b> даёт доступ к сервису. У одного подключения бывает несколько <b>моделей</b>. Чтобы попробовать ещё одну модель у того же провайдера с тем же адресом и ключом, достаточно добавить её в существующую карточку.</p>
+<p><b>API Key</b> открывает доступ к вашему аккаунту. Храните его в секрете. <b>Model key</b> обозначает конкретную модель в каталоге. Его можно указать в инструкции или сообщить при диагностике.</p>
+<div class="note"><b>Меняете только автора ответа?</b> Выберите другую чат-модель в поле запроса. Оставьте эмбеддинги и адрес поиска прежними. Для честного сравнения начните новый чат с тем же вопросом. Автоматической подмены провайдера при ошибке нет.</div></section>
+
+<section id="api"><div class="row"><span class="num">05</span><h2>Подключение провайдера через API</h2></div>
+<p class="lead">Вам понадобятся адрес API, доступ к модели и её точный идентификатор. Сначала проверьте, есть ли нужный провайдер в разделе Manage connections.</p>
+<h3>Выберите сценарий</h3>
+<div class="choice" id="providers" aria-label="Тип подключения"><button class="pill" aria-pressed="true">Token Harbor</button><button class="pill" aria-pressed="false">Совместимый API</button><button class="pill" aria-pressed="false">Ollama</button><button class="pill" aria-pressed="false">LM Studio</button></div>
+<div class="demo" aria-live="polite"><span>ПРИМЕР ЗАПОЛНЕНИЯ</span><dl><dt>Тип</dt><dd id="kind">OpenAI</dd><dt>Connection Name</dt><dd id="provider">Token Harbor</dd><dt>Base URL</dt><dd id="endpoint">https://tokenharbor.ai/v1</dd><dt>API Key</dt><dd id="credential">secret:tokenharbor</dd></dl><p id="advice">В настроенной сборке оставьте это подключение. Служебная ссылка указывает на ключ внутри контейнера и работает только с этим адресом.</p></div>
+<h3>А. Добавить модель к существующему подключению</h3>
+<ol class="steps"><li><div>В каталоге сервиса скопируйте <b>идентификатор</b> доступной чат-модели. У Token Harbor откройте <a href="https://tokenharbor.ai/models" target="_blank" rel="noopener">каталог моделей ↗</a>. Сохраните регистр, дефисы, префиксы и суффиксы, включая <code>:free</code>, если они присутствуют.</div></li>
+<li><div>Откройте <b>Настройки → Модели → Manage connections</b>. В карточке провайдера найдите строку <b>Chat Models</b> и нажмите <b>+ Add</b>. Если модель уже в списке, перейдите к выбору модели.</div></li>
+<li><div>В <b>Model name</b> напишите удобное имя, например «Моя модель для поиска». В <b>Model key</b> вставьте точное имя из каталога, например <code>subq-savant-1.5</code>, если оно доступно в вашем аккаунте. Нажмите <b>Add Model</b>.</div></li>
+<li><div>Прокрутите окно вверх и выберите модель в <b>Select Chat Model</b>. Если у вас уже открыта другая вкладка с Vane, обновите её перед новым запросом.</div></li></ol>
+<h3>Б. Добавить новый облачный сервис</h3>
+<ol class="steps"><li><div>В личном кабинете сервиса найдите раздел API. Уточните тариф, лимиты и доступ к чат-моделям. Подготовьте ключ доступа. Подписка на сайт и доступ по API могут иметь разные условия.</div></li>
+<li><div>В разделе <b>Модели</b> нажмите <b>+ Add Connection</b>. В <b>Select connection type</b> выберите родной тип сервиса, например Gemini, Anthropic или Groq. Для API с протоколом OpenAI Chat Completions выберите <b>OpenAI</b>. Такой тип подходит и для сторонних совместимых сервисов.</div></li>
+<li><div>В <b>Connection Name</b> укажите понятное название. Для типа OpenAI заполните <b>Base URL</b> адресом из документации провайдера. Пример формы адреса — <code>https://api.example.org/v1</code>. Это демонстрационный домен. Уберите конечное <code>/chat/completions</code>, библиотека добавляет его при запросе.</div></li>
+<li><div>В <b>API Key</b> вставьте ключ без кавычек и слова <code>Bearer</code>. Если форма показывает другие поля, следуйте подсказкам выбранного типа. Нажмите <b>Add Connection</b>.</div></li>
+<li><div>Проверьте список <b>Chat Models</b>. Для нестандартных адресов OpenAI он может быть пустым. Добавьте доступную модель по инструкции А. Если используете MiniLM, строку <b>Embedding Models</b> у нового облачного провайдера можно оставить пустой.</div></li></ol>
+<div class="note warn"><b>Защита доступа.</b> В этой сборке для Token Harbor предусмотрен отдельный файл ключа. Обычные ключи, введённые вручную через форму, сохраняются в конфигурации Vane и могут передаваться браузеру в ответе настроек. Не предоставляйте посторонним доступ к интерфейсу. Не вставляйте ключи в чат, скриншоты, примеры или Git.</div>
+<h3>В. Проверить, что модель умеет искать</h3>
+<p>Начните новый чат. Сначала попросите ответить одним словом. Затем включите «Веб» и задайте вопрос с проверяемой ссылкой. Посмотрите, появились ли источники. Первое задание проверяет генерацию текста, второе — совместимость с поиском. Для исследования важны поддержка вызовов инструментов и структурированных ответов.</p>
+<details><summary>Как заменить ключ или изменить адрес?</summary><p>Карандаш в заголовке карточки открывает параметры подключения. Сохраните изменения кнопкой Update Connection. Если адрес меняется на другой сервис, безопаснее создать новую карточку с отдельным ключом и проверить её до удаления прежней.</p><p>В установленной Nexora ключ Token Harbor читается из <code>webui/private/vane-ui/tokenharbor.key</code>. Для его замены остановите Vane, обновите единственную строку в файле и снова запустите Vane. В форме оставьте <code>secret:tokenharbor</code> и точный адрес <code>https://tokenharbor.ai/v1</code>. Для других провайдеров эта ссылка не работает.</p></details>
+<details><summary>Как отключить одну модель или целый сервис?</summary><p>Сначала выберите другую рабочую модель. Крестик возле вручную добавленного имени убирает запись из списка. Корзина в заголовке относится ко всему подключению. Для отзыва самого ключа откройте кабинет провайдера. Удаление локальной карточки само по себе не отзывает ключ и не отменяет тариф.</p></details></section>
+<section id="local"><div class="row"><span class="num">06</span><h2>Модели на своём компьютере</h2></div>
+<p class="lead">Этот вариант полезен для работы с локальными моделями и контроля расходов на генерацию. Если облачная чат-модель устраивает, отдельный сервер устанавливать не требуется.</p>
+<h3>Ollama</h3><p>Запустите Ollama на компьютере и заранее загрузите подходящую модель. В <b>Add Connection</b> выберите <b>Ollama</b>. Для стандартного порта на Windows с Docker Desktop попробуйте <code>http://host.docker.internal:11434</code>. Оставьте адрес без <code>/v1</code>. Vane запрашивает каталог через <code>/api/tags</code>. Проверьте полученный список и выберите модель чата.</p>
+<h3>LM Studio</h3><p>Загрузите модель в LM Studio, включите локальный сервер и проверьте его порт. Выберите тип <b>LM Studio</b>. Для порта 1234 укажите <code>http://host.docker.internal:1234</code>. Адаптер сам добавляет <code>/v1</code>. Если у вас работает сервер Lemonade, выберите его собственный тип подключения и укажите адрес API из настроек сервера.</p>
+<div class="note"><b>Почему адрес отличается от браузерного?</b> Внутри контейнера <code>localhost</code> указывает на сам контейнер. Адрес <code>host.docker.internal</code> ведёт к компьютеру с Docker Desktop. Убедитесь, что сервер принимает соединения со стороны Docker. Не открывайте порт для всего интернета.</div>
+<details><summary>Будет ли Vane полностью автономным?</summary><p>Локальная модель может генерировать ответ без облачного провайдера. Веб-поиск, новости, погода, внешние страницы и первая загрузка весов могут требовать интернет. Для конфиденциальных документов учитывайте все включённые источники, чат-модель и способ расчёта эмбеддингов.</p></details></section>
+
+<section id="vectors"><div class="row"><span class="num">07</span><h2>Для чего нужен Transformers</h2></div>
+<p class="lead">Представьте, что вы спросили «сколько проживёт ноутбук без розетки», а в обзоре написано «автономность составила девять часов». Эмбеддинги помогают сопоставить эти фразы по смыслу.</p>
+<p>Эмбеддинг — числовое представление текста. Vane может сравнить вопрос с фрагментами документов и выбрать подходящие отрывки. В этой установке Transformers вычисляет такие представления внутри контейнера. Поэтому в его карточке <b>Chat Models</b> пуст, а <b>Embedding Models</b> заполнен.</p>
+<dl><dt>MiniLM L12 Q8</dt><dd>Начните с него для многоязычных запросов, включая русский. Q8 обозначает использование восьмибитных весов. Эта сборка повторно использует загруженную модель в процессе Vane.</dd>
+<dt>mxbai-embed-large-v1</dt><dd>Альтернатива для экспериментов. Сравните на собственных документах, особенно на английском. В этой сборке другие модели Transformers запрашиваются в формате FP32, им может понадобиться больше памяти.</dd>
+<dt>nomic-embed-text-v1</dt><dd>Ещё один вариант для сравнения. Проверяйте, попадает ли нужный раздел в найденные отрывки. Название в меню ещё не означает, что веса загружены и модель запустится на вашем устройстве.</dd></dl>
+<h3>Когда добавлять ещё одну модель эмбеддингов</h3>
+<ul><li><b>Оставьте MiniLM</b>, если Vane находит нужные фрагменты. Смена чат-модели, темы или провайдера сама по себе не требует смены эмбеддингов.</li>
+<li><b>Сравните варианты</b>, если поиск регулярно пропускает известный раздел. Подготовьте три вопроса с заранее известным ответом, оставьте одинаковыми документы, режим и чат-модель. Меняйте только Select Embedding Model.</li>
+<li><b>Подключите облачные эмбеддинги</b>, если сервис поддерживает такой API и вы готовы передавать ему фрагменты текста. В карточке откройте <b>Embedding Models → + Add</b>, внесите имя и точный идентификатор модели для эмбеддингов. Выберите её в верхнем списке. Уточните стоимость обработки у провайдера.</li></ul>
+<div class="note warn"><b>Если считаете эмбеддинги впервые</b>, дайте модели время загрузиться. Проверьте сеть и память Docker. После смены модели при проблемах с ранее загруженными файлами создайте новый чат и прикрепите документы заново. Старый диалог сохраняйте до проверки.</div></section>
+
+<section id="settings"><div class="row"><span class="num">08</span><h2>Настройки по разделам</h2></div>
+<h3>Общие</h3>
+<dl><dt>Theme</dt><dd>Светлая или тёмная тема. Быстро переключить её можно также кнопкой в верхней панели.</dd>
+<dt>Measurement Unit</dt><dd>Единицы измерения погоды. Выберите Metric для градусов Цельсия и метров в секунду. Imperial переключает виджет на другую систему единиц.</dd>
+<dt>Auto video &amp; image search</dt><dd>После последнего завершённого ответа с источниками Vane автоматически ищет изображения и видео. Отключите, если важны экономия запросов или только текст. Ручные кнопки поиска останутся.</dd>
+<dt>Show weather widget</dt><dd>Показывает погоду на главной. В этой версии выбран город Черкассы. Если местная сводка не нужна, отключите виджет.</dd>
+<dt>Show news widget</dt><dd>Показывает главную новость с иллюстрацией. Можно убрать карточку и продолжать пользоваться вкладкой «Обзор».</dd></dl>
+<h3>Персонализация</h3><p>В поле <b>System Instructions</b> опишите предпочтительный язык, стиль и формат ответа. Оставьте только правила, которые нужны в большинстве чатов. Требование для одной задачи напишите в самом вопросе. Очистите поле, чтобы убрать персональные указания.</p>
+<div class="sample"><div class="row"><b>Пример инструкции</b><button class="copy">Скопировать</button></div><p>Отвечай по-русски. Начинай с короткого вывода. При сравнении указывай дату и единицы измерения. Если источники расходятся, объясняй, в чём именно. Отмечай, чего не удалось проверить.</p></div>
+<h3>Модели</h3><p>Верхние списки выбирают текущие модели, нижняя часть окна управляет подключениями. Начните с <a href="#models">двух ролей моделей</a>. Для добавления своего сервиса откройте <a href="#api">инструкцию по API</a>.</p>
+<h3>Поиск</h3><p><b>SearXNG URL</b> — адрес сервиса, который запрашивает поисковые системы и собирает выдачу для Vane. В установленной сборке SearXNG работает рядом с приложением в одном контейнере. Обычный внутренний адрес — <code>http://127.0.0.1:8080</code>. Сам интерфейс Vane открывается в браузере на порту <b>3030</b>.</p>
+<div class="note"><b>Когда менять URL?</b> Только если у вас есть другой работающий экземпляр SearXNG, доступный контейнеру и поддерживающий выдачу JSON. Для добавления чат-модели, поиска статей или включения видео оставьте поле без изменений.</div>
+<details><summary>Как добавить поисковый движок?</summary><p>Эта настройка предназначена для владельца установки. В <code>webui/vane/engines.yml</code> заданы разрешённые движки и категории. Сохраните копию файла. Проверьте поддержку движка в SearXNG, включите его в <code>keep_only</code> и проверьте соответствующую запись <code>engines</code>. Сохраните формат JSON. Запустите <code>Vane-stop.bat</code>, затем <code>Vane.bat</code>.</p><p>Некоторые действия Vane сами задают список движков, например для научных статей и видео. Простого изменения YAML может оказаться недостаточно для таких действий. Проверьте каждый тип поиска отдельно. При сбое верните предыдущий файл и снова перезапустите сервис.</p></details>
+<details><summary>Почему в другом браузере другой выбор?</summary><p>Тема, виджеты, единицы, автоматический поиск медиа, системные инструкции и выбранные модели хранятся в браузере. Список подключений, история и параметры SearXNG относятся к установке Vane. После очистки данных браузера может потребоваться заново выбрать модель и тему.</p></details></section>
+
+<section id="features"><div class="row"><span class="num">09</span><h2>Чаты, файлы и новости</h2></div>
+<h3>Как читать ответ</h3><p>Вверху ответа находятся карточки источников. Откройте полный список, если нужная ссылка скрыта за счётчиком. В «Этапах исследования» можно посмотреть ход поиска. Цифры рядом с утверждениями помогают перейти к соответствующим страницам.</p>
+<p>Скопируйте ответ или включите озвучивание, если браузер поддерживает синтез речи. Голоса зависят от системы. Команда «Перегенерировать» запускает новую попытку. Если нужно сохранить исходный вариант и последующие сообщения, используйте новый чат для сравнения.</p>
+<h3>Документы</h3><p>Нажмите скрепку и выберите <b>PDF, DOCX или TXT</b>. Дождитесь окончания загрузки, укажите, какой раздел найти и в каком виде оформить выводы. Для скана без текстового слоя может понадобиться предварительное распознавание текста.</p>
+<div class="sample"><div class="row"><b>Запрос к документу</b><button class="copy">Скопировать</button></div><p>Используй только приложенный документ. Найди условия продления договора и срок уведомления. Для каждого пункта приведи короткую цитату и номер раздела. Если условие отсутствует, так и напиши.</p></div>
+<h3>Изображения и видео</h3><p>На широком экране галерея расположена справа, на телефоне прокрутите страницу ниже ответа. Нажмите миниатюру, чтобы увеличить изображение или посмотреть видео. Используйте стрелки для перехода, Esc для закрытия. По ссылке в просмотрщике можно открыть оригинал.</p>
+<p>Последняя подборка хранится во вкладке. При повторном открытии в новой вкладке возможен новый запрос. Если превью недоступны, попробуйте повторить поиск. У старых ответов без сохранённой галереи поиск можно запустить вручную.</p>
+<h3>Главная и «Обзор»</h3><p>Нажмите «Выжимка на русском» на главной или карточку в <a href="http://127.0.0.1:3030/discover" target="_blank" rel="noopener">обзоре новостей</a>. Vane отправит модели просьбу прочитать материал по ссылке и кратко изложить его по-русски. Заголовок и анонс на самой карточке могут остаться на языке оригинала. Если статью закрывает подписка, полноту пересказа нужно проверить.</p>
+<h3>Библиотека</h3><p>Откройте <a href="http://127.0.0.1:3030/library" target="_blank" rel="noopener">«Библиотеку»</a>, чтобы вернуться к прошлому разговору. Для продолжения темы пишите в прежнем чате. Для независимого вопроса нажмите «Новый поиск». Адрес с <code>127.0.0.1</code> открывает локальную установку на том компьютере, где его ввели.</p></section>
+
+<section id="privacy"><div class="row"><span class="num">10</span><h2>Данные и расходы</h2></div>
+<p>Даже один вопрос может потребовать нескольких обращений к модели для анализа задачи, работы с источниками и подготовки ответа. Автоматический поиск двух видов медиа добавляет отдельные запросы. Лимиты зависят от аккаунта и выбранной модели.</p>
+<div class="note"><b>Как сократить расход.</b> Для простых вопросов выберите «Скорость», оставьте один источник и отключите автопоиск медиа. При смене модели проверьте условия в кабинете сервиса. Сравнивайте расходы по фактическому использованию.</div>
+<h3>Что остаётся локально</h3><p>История и параметры установки находятся в томе Docker <code>iishko-vane_data</code>, вложения — в <code>iishko-vane_uploads</code>, кэш моделей — в <code>iishko-vane_embeddings</code>. Это технические имена хранилищ. Не удаляйте тома при обновлении. Копия исходного кода в Git не сохраняет эти данные.</p>
+<p>При облачной генерации текст вопроса, контекст и отобранные фрагменты могут уйти провайдеру. Поисковые фразы передаются поисковым системам. Для конфиденциальной работы заранее проверьте выбранные подключения и содержимое файлов.</p></section>
+
+<section id="help"><div class="row"><span class="num">11</span><h2>Если что-то не так</h2></div>
+<p class="lead">Нажмите на симптом, чтобы увидеть порядок проверки.</p>
+<details><summary>Страница не открывается</summary><p>Проверьте, что Docker Desktop запущен. Снова откройте Vane.bat и дождитесь проверки готовности. В Docker Desktop найдите Nexora-Vane. Убедитесь, что порт 3030 свободен, а локальный образ, тома и файл ключа существуют. Для установки из Git прочтите README.</p></details>
+<details><summary>Нет моделей или выбран старый провайдер</summary><p>Обновите страницу с помощью Ctrl + F5. В разделе «Модели» проверьте оба верхних списка. Добавьте чат-модель в правильную карточку, выберите её и начните новый чат. Пустой Chat Models у Transformers ожидаем.</p></details>
+<details><summary>Ошибка 401 или 403</summary><p>Проверьте, соответствует ли ключ адресу сервиса, разрешён ли доступ к модели для аккаунта. Для установленного Token Harbor проверьте файл ключа и служебную ссылку. При смене провайдера используйте его собственный ключ.</p></details>
+<details><summary>Ошибка 404 или Model not found</summary><p>Сверьте Base URL, путь версии API и Model key. Проверьте, что не добавили второй раз <code>/v1</code>, не вставили адрес страницы каталога и не перепутали отображаемое имя с идентификатором.</p></details>
+<details><summary>Ошибка 429 или долгая пауза</summary><p>Проверьте доступную квоту, ограничения частоты и состояние провайдера. Подождите перед повтором. При необходимости выберите другую модель вручную. Многократная отправка вопроса подряд может увеличить расход.</p></details>
+<details><summary>Чат отвечает, но источников нет</summary><p>Включите «Веб» и задайте конкретный вопрос о недавнем событии со ссылкой на первоисточник. Проверьте SearXNG URL и соединение с сетью. Если сбой возникает только у одной модели, проверьте поддержку инструментов и структурированных ответов.</p></details>
+<details><summary>Вместо галереи вижу кнопки поиска</summary><p>Проверьте Auto video &amp; image search в «Общих». Дождитесь окончания последнего ответа с источниками. Для предыдущего сообщения нажмите кнопку ручного поиска. Если после попытки результатов нет, проверьте лимиты модели и доступность картинок или YouTube.</p></details>
+<details><summary>После смены эмбеддингов поиск зависает</summary><p>Верните Transformers → MiniLM L12 Q8. Попробуйте короткий текстовый файл в новом чате. Если он работает, проверьте доступность весов другой модели, свободную память и совместимость выбранного провайдера с эмбеддингами.</p></details>
+</section>
+<footer><span>Vane · Справка для локальной сборки Nexora</span><a href="#top">Наверх ↑</a></footer>
+</main></div>
+<script>
+const $=s=>document.querySelector(s), all=s=>Array.from(document.querySelectorAll(s));
+const tasks=[
+[$('#pick').textContent,$('#example').textContent],
+['Баланс · Веб','Сравни два последних поколения USB по скорости и совместимости. Дай таблицу и ссылки на спецификации.'],
+['Качество · Наука + Веб','Сравни исследования влияния ночного освещения на миграцию птиц. Укажи методы, годы публикации, ограничения и ссылки на оригиналы.'],
+['Баланс · Соцсети + Веб','Какие проблемы люди отмечают при работе с OLED-мониторами и текстом? Раздели отзывы и подтверждённые производителем особенности.'],
+['Качество · прикрепите файл','Найди в приложенном отчёте показатели за два последних года. Сведи данные в таблицу, укажи единицы измерения и страницы.']
+];
+const providers=[
+['OpenAI','Token Harbor','https://tokenharbor.ai/v1','secret:tokenharbor',$('#advice').textContent],
+['OpenAI','Мой провайдер','https://api.example.org/v1','Ваш ключ из кабинета сервиса','Замените демонстрационный адрес на базовый адрес провайдера. Добавьте модель по точному идентификатору через Chat Models.'],
+['Ollama','Моя Ollama','http://host.docker.internal:11434','В форме не требуется','Сначала запустите Ollama и загрузите модель на компьютере. Выберите собственный тип Ollama.'],
+['LM Studio','Домашняя модель','http://host.docker.internal:1234','В форме не требуется','Запустите сервер в LM Studio. Используйте его фактический порт. Этот адаптер добавляет путь /v1 автоматически.']
+];
+function selector(group,rows,targets){
+ const buttons=all(group+' button');
+ buttons.forEach((b,i)=>b.onclick=()=>{
+  buttons.forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+  targets.forEach((s,n)=>$(s).textContent=rows[i][n]);
+ });
+}
+selector('#tasks',tasks,['#pick','#example']);
+selector('#providers',providers,['#kind','#provider','#endpoint','#credential','#advice']);
+all('.copy').forEach(b=>b.onclick=async()=>{
+ const p=b.closest('.sample').querySelector('p');
+ try{await navigator.clipboard.writeText(p.textContent);b.textContent='Скопировано ✓'}
+ catch{const range=document.createRange();range.selectNodeContents(p);const selection=getSelection();selection.removeAllRanges();selection.addRange(range);b.textContent='Нажмите Ctrl + C'}
+ setTimeout(()=>b.textContent='Скопировать',2000);
+});
+const menu=$('#menu'),search=$('#find'),results=$('#results'),sections=all('section'),links=all('.nav a');
+function expand(on){$('aside').classList.toggle('expanded',on);menu.setAttribute('aria-expanded',String(on));menu.textContent=on?'Закрыть':'Разделы'}
+menu.onclick=()=>expand(!$('aside').classList.contains('expanded'));
+function norm(s){return s.toLowerCase().replaceAll('ё','е').replace(/\s+/g,' ').trim()}
+search.oninput=()=>{
+ const q=norm(search.value);results.replaceChildren();$('.nav').hidden=!!q;
+ if(!q)return;
+ sections.forEach(s=>{
+  const match=[...s.querySelectorAll('h2,h3,summary,p,dt,dd,li,tr')].find(n=>norm(n.textContent).includes(q));
+  if(!match)return;
+  const a=document.createElement('a'),sub=document.createElement('small');
+  a.textContent=s.querySelector('h2').textContent;
+  const text=match.textContent.trim(),start=Math.max(0,norm(text).indexOf(q)-22);
+  sub.textContent=(start?'…':'')+text.slice(start,start+85)+(text.length>start+85?'…':'');
+  a.href='#'+s.id;a.append(sub);results.append(a);
+  a.onclick=e=>{e.preventDefault();const d=match.closest('details');if(d)d.open=true;expand(false);match.scrollIntoView({block:'center'});match.animate([{backgroundColor:'#fff09b'},{backgroundColor:'transparent'}],1800)};
+ });
+ if(!results.childElementCount)results.textContent='Совпадений нет. Попробуйте «ключ» или «модель».';
+};
+document.addEventListener('keydown',e=>{
+ if((e.ctrlKey||e.metaKey)&&e.code==='KeyK'){e.preventDefault();expand(true);search.focus();search.select()}
+ if(e.key==='Escape'){search.value='';search.oninput();search.blur();expand(false)}
+ if(e.key==='Enter'&&e.target===search)results.querySelector('a')?.click()
+});
+all('aside a').forEach(a=>a.addEventListener('click',()=>expand(false)));
+function track(){
+ const top=document.documentElement.scrollTop,max=document.documentElement.scrollHeight-innerHeight;
+ $('#progress').style.width=(100*top/Math.max(1,max))+'%';
+ let active=sections.filter(s=>s.getBoundingClientRect().top<=135).length-1;
+ if(top>=max-2)active=sections.length-1;
+ links.forEach((a,i)=>a.classList.toggle('active',i===active));
+}
+addEventListener('scroll',track,{passive:true});track();
+let folded=[];
+addEventListener('beforeprint',()=>{folded=all('details:not([open])');folded.forEach(d=>d.open=true)});
+addEventListener('afterprint',()=>folded.forEach(d=>d.open=false));
+$('.print').onclick=()=>window.print();
+</script></body></html>

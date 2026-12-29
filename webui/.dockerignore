@@ -1,0 +1,7 @@
+**
+!requirements.lock
+!__init__.py
+!router/
+!router/**
+**/__pycache__/
+**/*.pyc

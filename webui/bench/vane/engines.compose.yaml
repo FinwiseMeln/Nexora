@@ -1,0 +1,7 @@
+name: iishko-vane-eval2
+services:
+  vane:
+    volumes:
+      - ./engines-eval.yml:/lab/engines.yml:ro
+      - ./boot-eval.sh:/lab/boot.sh:ro
+    command: [sh, /lab/boot.sh]

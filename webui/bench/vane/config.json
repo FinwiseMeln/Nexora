@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "setupComplete": true,
+  "preferences": {},
+  "personalization": {},
+  "modelProviders": [
+    {
+      "id": "router",
+      "name": "Isolated test route",
+      "type": "openai",
+      "chatModels": [
+        {
+          "name": "search-primary",
+          "key": "search-primary"
+        }
+      ],
+      "embeddingModels": [],
+      "config": {
+        "baseURL": "http://bridge:4000/v1",
+        "apiKey": "local-test-placeholder"
+      },
+      "hash": "lab"
+    },
+    {
+      "id": "local",
+      "name": "Transformers",
+      "type": "transformers",
+      "chatModels": [],
+      "embeddingModels": [],
+      "config": {},
+      "hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    }
+  ],
+  "search": {
+    "searxngURL": "http://bridge:4000"
+  }
+}

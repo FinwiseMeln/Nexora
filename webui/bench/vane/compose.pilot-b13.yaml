@@ -1,0 +1,16 @@
+# Stage 4 pilot override for updated B (nexora-vane:b-stages1-3), direct Token Harbor only.
+services:
+  vane:
+    image: nexora-vane:b-stages1-3
+    pull_policy: never
+    volumes:
+      - ./config.json:/lab/config.json:ro
+      - ../../vane/engines.yml:/lab/engines.yml:ro
+      - ../../vane/boot-src.sh:/lab/boot.sh:ro
+      - embeddings:/home/vane/node_modules/@huggingface/transformers/.cache:ro
+    command: [sh, /lab/boot.sh]
+  bridge:
+    environment:
+      VANE_CASES_PATH: /lab/evidence_cases.json
+      VANE_TOKENHARBOR_DIRECT: '1'
+      VANE_FREE_ONLY: '0'

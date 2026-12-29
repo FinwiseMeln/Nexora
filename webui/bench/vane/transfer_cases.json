@@ -1,0 +1,136 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "uspstf-osteoporosis-65",
+      "kind": "live_transfer",
+      "question": "Что рекомендует USPSTF для скрининга остеопороза у женщин 65 лет и старше? Укажите дату публикации рекомендации, оценку Grade и отдельный уровень доказательности, если он указан.",
+      "question_sha256": "d8bfa3dc419cdeff120f3dc0556a668280a9541fc2e240d44a510ad01ccd4255",
+      "sources": [
+        "web",
+        "academic"
+      ]
+    },
+    {
+      "id": "space-voyager",
+      "kind": "diagnostic",
+      "question": "Какие два аппарата NASA первыми вышли в межзвёздное пространство и в какие даты они пересекли гелиопаузу? Не путай дату измерения с датой объявления.",
+      "question_sha256": "f3ae82a585af75a7fb99c05395253e7c34cacf4f7fc1509440282f1699c1c791",
+      "sources": [
+        "web"
+      ]
+    },
+    {
+      "id": "science-ligo",
+      "kind": "diagnostic",
+      "question": "Что в эксперименте LIGO GW150914 зарегистрировали напрямую и когда это произошло? Когда объявили результат?",
+      "question_sha256": "edd6fcf4b14ebf22679df77a3a9fcb0633a972bab22c2ed960a61448cce40f94",
+      "sources": [
+        "web",
+        "academic"
+      ]
+    },
+    {
+      "id": "tech-thunderbolt",
+      "kind": "diagnostic",
+      "question": "Сравни максимальную скорость передачи данных по одному направлению Thunderbolt 4 и Thunderbolt 5. Отдельно объясни, что меняет Bandwidth Boost.",
+      "question_sha256": "3327b5affd85668f2ca00606f6540796f80e762e2cb1e456de338a93708f825c",
+      "sources": [
+        "web"
+      ]
+    },
+    {
+      "id": "law-ai-act",
+      "kind": "diagnostic",
+      "question": "По Регламенту ЕС 2024/1689 когда вступил в силу сам документ и с какой даты стали применяться запреты из главы II? Укажи статью о сроках.",
+      "question_sha256": "3ba6b53b1e3eeee71cb64a241a8c2a5a4d48f92fd2f1109bc1f5b645685bb1c5",
+      "sources": [
+        "web"
+      ]
+    },
+    {
+      "id": "ai-transformer",
+      "kind": "diagnostic",
+      "question": "В статье Attention Is All You Need сколько слоёв в энкодере и декодере базовой модели, сколько голов внимания и чем авторы передавали порядок слов? Дай ссылку на статью.",
+      "question_sha256": "8704326340081274fdc8010c7ba733e519a46eb30ab38b29b6dc6259e1d40fd9",
+      "sources": [
+        "web",
+        "academic"
+      ]
+    },
+    {
+      "id": "software-python",
+      "kind": "diagnostic",
+      "question": "В стандартной сборке CPython 3.13 отключили GIL по умолчанию? Объясни, что изменилось в этой версии и как проверить, активен ли GIL в работающем интерпретаторе. Сошлись на документацию.",
+      "question_sha256": "e9a6cdf1db6ae74318adb3941d2ed7bc799188ec87ab9a1cf5694ebaa91fe2f0",
+      "sources": [
+        "web"
+      ]
+    },
+    {
+      "id": "history-un",
+      "kind": "diagnostic",
+      "question": "Когда и где подписали Устав ООН и в какой день он вступил в силу? Подтверди даты ссылкой на ООН.",
+      "question_sha256": "0979bb66af6f85ff201d47c4bcc34ffa96c97a866177f3a0cf5bc4a0b8da0e8b",
+      "sources": [
+        "web"
+      ]
+    },
+    {
+      "id": "fact-light",
+      "kind": "diagnostic",
+      "question": "Чему точно равна скорость света в вакууме в метрах в секунду? Ответь одной строкой со ссылкой на источник.",
+      "question_sha256": "1388295a7e0f7eb25df79f7dcf58f23bb3e2c63810d3d17d8f42eff29fb1a830",
+      "sources": [
+        "web"
+      ]
+    },
+    {
+      "id": "health-activity",
+      "kind": "diagnostic",
+      "question": "Сколько минут в неделю ВОЗ рекомендует взрослым 18–64 лет для аэробной нагрузки умеренной интенсивности, а сколько для высокой? Укажи допустимость сочетания и ссылку на ВОЗ.",
+      "question_sha256": "1eb95145ece33b7e0a467e18d1c0ecd0e566d6295568886c3610347f0b988396",
+      "sources": [
+        "web",
+        "academic"
+      ]
+    },
+    {
+      "id": "energy-solar",
+      "kind": "diagnostic",
+      "question": "Почему у солнечной панели мощностью 400 Вт в паспорте и в реальности разная отдача? Какие освещённость и температура ячейки приняты для стандартных условий испытания? Укажи единицы и источник.",
+      "question_sha256": "2a684e93e8c4c941943f740f8e8e5bb9ed3801220ef2b11840ead9bcb34f76ab",
+      "sources": [
+        "web"
+      ]
+    },
+    {
+      "id": "space-mars",
+      "kind": "diagnostic",
+      "question": "Правда ли, что марсоход Perseverance уже привёз на Землю образцы с Марса? Что именно он сделал с пробирками в районе Three Forks и сколько их было? Проверь по NASA.",
+      "question_sha256": "5f5118f93f6ffe9196439293756433ca634d8b210a014c6cddd2167087ac1acb",
+      "sources": [
+        "web"
+      ]
+    },
+    {
+      "id": "ai-bert",
+      "kind": "diagnostic",
+      "question": "Чем в оригинальной статье BERT различаются BERT-Base и BERT-Large по числу слоёв, размеру скрытого представления и числу параметров? Покажи в таблице со ссылкой.",
+      "question_sha256": "f63340a632d7eeaa2df5b75695e02fc5484594dca2cd59f29d6282129a27cf4c",
+      "sources": [
+        "web",
+        "academic"
+      ]
+    },
+    {
+      "id": "standards-http",
+      "kind": "diagnostic",
+      "question": "Какой RFC заменил RFC 7231 в части семантики HTTP, когда он опубликован и где в нём описан код 404? Дай ссылку на раздел.",
+      "question_sha256": "085b683d24952e2e59df76d3ae5e41bbaba447250ad0903b63aa70c12e78d360",
+      "sources": [
+        "web"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+# Секреты и локальные артефакты — не коммитить
+.env
+.env.local
+.openwebui.env
+.search-core.env
+.openwebui-router.env
+webui/private/
+webui/results/
+webui/.venv/
+webui/.venv*/
+pytest-cache-files-*/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+check_ls.json
+payload_clean3.json
+__pycache__/
+*.pyc
+.venv/
+
+# Сырой стрим/логи
+*.log
+
+# Локальные инструменты агента через шлюз — не коммитить (gw.py содержит код доступа)
+gw.py
+job*.json
+job_*.py
+make_job.py
+do_ops5.py
+make_stage5_tmp.py
+patch_stage5.py
+
+# Локальные отчёты и диагностика
+/.arena-artifacts/
+/diag*_out.txt
+/models_out.txt
+
+# Local workstation and credentials
+/AGENTS.md
+/Desktop.ini
+/icon.ico
+.env.*
+!.env.example
+*.key
+*.pem
+*.dpapi
+*.sqlite*
+*.db
+/backups/
+/webui/vane-src-ui/data/*
+!/webui/vane-src-ui/data/.gitignore
+/webui/vane-src-ui/uploads/
+/webui/vane-src-ui/.next/
+node_modules/

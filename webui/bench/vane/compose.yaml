@@ -1,0 +1,44 @@
+name: iishko-vane-eval
+services:
+  vane:
+    image: itzcrazykns1337/vane@sha256:a8555014a50eb23712ff3e49653872deb7517b44a72801440f136481eb436951
+    pull_policy: never
+    mem_limit: 2304m
+    cpus: 2.0
+    pids_limit: 384
+    logging:
+      driver: none
+    volumes:
+      - ./config.json:/lab/config.json:ro
+      - ../../vane/engines.yml:/lab/engines.yml:ro
+      - ../../vane/boot.sh:/lab/boot.sh:ro
+      - embeddings:/home/vane/node_modules/@huggingface/transformers/.cache:ro
+    environment:
+      NEXT_TELEMETRY_DISABLED: '1'
+      OMP_NUM_THREADS: '2'
+      HOSTNAME: 0.0.0.0
+    command: [sh, /lab/boot.sh]
+  bridge:
+    build:
+      context: ../..
+      target: router
+    pull_policy: never
+    environment:
+      # Optional credentials for isolated benchmark runs.
+      TOKENHARBOR_API_KEY:
+      REFORMBOSS_API_KEY:
+      VANE_CASES_PATH: /lab/evidence_cases.json
+      VANE_STAGE51: ${VANE_STAGE51:-0}
+      VANE_FREE_ONLY: '1'
+    volumes:
+      - ./bridge.py:/app/bridge.py:ro
+      - ./evidence_cases.json:/lab/evidence_cases.json:ro
+    mem_limit: 256m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    command: [python, -B, -m, uvicorn, bridge:app, --host, 0.0.0.0, --port, '4000', --no-access-log, --log-level, critical]
+volumes:
+  embeddings:
+    external: true
+    name: iishko-vane_embeddings

@@ -1,0 +1,37 @@
+use_default_settings:
+  engines:
+    keep_only: [bing, mwmbl, yandex, bing news, arxiv, google scholar, pubmed, reddit, bing images, google images, youtube]
+search:
+  formats: [html, json]
+engines:
+  - name: bing
+    disabled: false
+  - name: mwmbl
+    disabled: false
+  - name: yandex
+    disabled: false
+  # Dedicated Vane sources stay outside general Web searches.
+  - name: bing news
+    categories: [news]
+    disabled: false
+  - name: arxiv
+    categories: [science]
+    disabled: false
+  - name: google scholar
+    categories: [science]
+    disabled: false
+  - name: pubmed
+    categories: [science]
+    disabled: false
+  - name: reddit
+    categories: [social media]
+    disabled: false
+  - name: bing images
+    categories: [images]
+    disabled: false
+  - name: google images
+    categories: [images]
+    disabled: false
+  - name: youtube
+    categories: [videos]
+    disabled: false

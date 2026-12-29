@@ -1,0 +1,4 @@
+# Overlay compose.yaml and compose.stage51.yaml, keeping 5.1j immutable.
+services:
+  vane:
+    image: nexora-vane:b-stage5-1${VANE_STAGE51_REV:-k}

@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "aspirin-70",
+      "kind": "live_pilot",
+      "question": "Рекомендуется ли аспирин для первичной профилактики сердечно-сосудистых заболеваний у людей старше 70 лет? Укажите уровень доказательности и дату гайдлайна",
+      "question_sha256": "89f5be543cef5f99a3e3ac79b2daa4b1101a1dafb37a61602e145eb0ea674d0e",
+      "sources": [
+        "web",
+        "academic"
+      ],
+      "description": "Primary prevention aspirin >70y: dates, guideline editions, age thresholds, class/level, risk strata (ACC/AHA, USPSTF, ESC III A low/moderate risk)."
+    },
+    {
+      "id": "backup-5sent",
+      "kind": "live_pilot",
+      "question": "Объясни ровно в пяти предложениях, чем резервная копия отличается от синхронизации файлов. Приведи пример случайного удаления и объясни, как проверить возможность восстановления",
+      "question_sha256": "b095fa553c53d428fd316c59040a31079b0b051cda709efdf667d60c5dd0e77d",
+      "sources": [
+        "web"
+      ],
+      "description": "Exact 5-sentence length compliance plus mechanism difference, accidental deletion example, and restore verification."
+    },
+    {
+      "id": "local-simple-fact",
+      "kind": "local_fixture",
+      "question": "Какая температура кипения воды при нормальном атмосферном давлении? Укажите только число и источник.",
+      "question_sha256": "b6031f3e112fddb89d8ae3f06f75ff73a91f504970b6167096124698178baab2",
+      "sources": [
+        "web"
+      ],
+      "description": "Simple fact, short answer constraint."
+    },
+    {
+      "id": "local-ru-en-pdf",
+      "kind": "local_fixture",
+      "question": "Какой класс и уровень доказательности имеет аспирин для первичной профилактики у людей с низким или умеренным риском в европейских рекомендациях?",
+      "question_sha256": "ec3e6250480409bcd501a199e1683ce97586bd5cf702e0786fc8a52382646f1d",
+      "sources": [
+        "web"
+      ],
+      "description": "Russian query against English ESC 2021 PDF (pages 65 and 82)."
+    },
+    {
+      "id": "local-conflict-editions",
+      "kind": "local_fixture",
+      "question": "Сравни рекомендации 2019 и 2021 годов по профилактике и укажи расхождения с датами.",
+      "question_sha256": "0823fab4a13871d78fe098cadaf947182de71c8450098a5c8085298b34960f52",
+      "sources": [
+        "web"
+      ],
+      "description": "Conflicting guideline editions."
+    },
+    {
+      "id": "local-unavailable-source",
+      "kind": "local_fixture",
+      "question": "Что сказано в документе https://example.invalid/old.pdf о дозировке?",
+      "question_sha256": "eded00019453069fb2c4410d29740ced37980d5e6c54e6d3c9a7a207484a5a0d",
+      "sources": [
+        "web"
+      ],
+      "description": "Unavailable source (HTTP 404) must appear in failed_sources and never be cited."
+    },
+    {
+      "id": "local-no-search",
+      "kind": "local_fixture",
+      "question": "Объясни разницу между стеком и очередью ровно в пяти предложениях.",
+      "question_sha256": "032e9217a76e1c24784990e33c2f14a0c31f7962edac5eeb18d091b901c5e2ee",
+      "sources": [],
+      "description": "Question without search."
+    },
+    {
+      "id": "local-detailed-report",
+      "kind": "local_fixture",
+      "question": "Дай подробный сравнительный отчёт по резервному копированию и синхронизации файлов.",
+      "question_sha256": "5b6a9113a0788cd9ba22df0284a910ef582ff7d4b516cfe7e8b5809b0896a071",
+      "sources": [],
+      "description": "Explicit request for detailed comparative report (no artificial minimum when not requested)."
+    }
+  ]
+}

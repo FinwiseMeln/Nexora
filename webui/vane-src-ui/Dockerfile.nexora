@@ -1,0 +1,31 @@
+FROM itzcrazykns1337/vane@sha256:a8555014a50eb23712ff3e49653872deb7517b44a72801440f136481eb436951 AS builder
+
+WORKDIR /home/vane
+
+# Start from clean app directories while reusing the pinned image's preinstalled node_modules.
+RUN rm -rf /home/vane/.next /home/vane/public /home/vane/src /home/vane/drizzle /home/vane/server.js /home/vane/data
+
+COPY tsconfig.json next.config.mjs next-env.d.ts postcss.config.js drizzle.config.ts tailwind.config.ts package.json yarn.lock ./
+COPY src ./src
+COPY public ./public
+COPY drizzle ./drizzle
+
+RUN mkdir -p /home/vane/data
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN yarn build
+
+FROM itzcrazykns1337/vane@sha256:a8555014a50eb23712ff3e49653872deb7517b44a72801440f136481eb436951
+
+WORKDIR /home/vane
+
+# Replace only compiled app assets; keep pinned OS, Python, SearXNG, Playwright, and node_modules cache.
+RUN rm -rf /home/vane/.next /home/vane/public /home/vane/server.js
+
+COPY --from=builder /home/vane/public ./public
+COPY --from=builder /home/vane/.next/static ./public/_next/static
+COPY --from=builder /home/vane/.next/standalone ./
+COPY --from=builder /home/vane/drizzle ./drizzle
+COPY --from=builder /home/vane/package.json ./package.json
+
+LABEL org.nexora.vane.base="9e8d883768c43520464345fefe58654f5cee451b"
+LABEL org.nexora.vane.build="source"

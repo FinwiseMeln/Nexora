@@ -1,0 +1,12 @@
+# Override for Variant B (source build). Use with compose.yaml:
+#   docker compose -p nexora-vane-eval-b -f webui/bench/vane/compose.yaml -f webui/bench/vane/compose.b.yaml up -d
+services:
+  vane:
+    image: ${VANE_B_IMAGE:-nexora-vane:b-stage0}
+    pull_policy: never
+    volumes:
+      - ./config.json:/lab/config.json:ro
+      - ../../vane/engines.yml:/lab/engines.yml:ro
+      - ../../vane/boot-src.sh:/lab/boot.sh:ro
+      - embeddings:/home/vane/node_modules/@huggingface/transformers/.cache:ro
+    command: [sh, /lab/boot.sh]
