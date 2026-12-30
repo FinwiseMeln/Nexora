@@ -30,7 +30,14 @@ function quantities(text:string) {
 // one source segment at a time so a neighbouring table row cannot supply units.
 function conflicts(claim: string, source: Chunk) {
   const values = quantities(claim);
-  const years = claim.match(/\b(?:19|20)\d{2}\b/g) ?? [];
+  // A matching identifier like arXiv:1912.12345 is not a year claim.
+  const paper = source.metadata.arxiv;
+  const datedClaim = paper ? claim.replace(/\barxiv\s*:?\s*(\d{4}\.\d{4,5})(?:v\d+)?\b/gi,
+    (token, id) => id === paper.id ? '' : token) : claim;
+  const years = datedClaim.match(/\b(?:19|20)\d{2}\b/g) ?? [];
+  // On a first-submission question another year in the abstract cannot
+  // establish v1. The ordinary text check below still applies as well.
+  if (paper?.first && years.some(year => year !== paper.submitted?.slice(0, 4))) return true;
   const negative = /(?<!\p{L})(?:не|нельзя|запрещено|not|never|no)(?!\p{L})/iu;
   const directive = /рекоменду|запрещ|разреш|следует|recommend|allowed|permitted|must|should/i;
   const rows = source.content.replace(/\b((?:19|20)\d{2})\s*г\./gi,'$1')

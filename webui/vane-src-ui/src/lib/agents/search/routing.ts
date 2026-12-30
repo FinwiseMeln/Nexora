@@ -14,7 +14,7 @@ export function requestedRoute(query:string, config:SearchAgentConfig):ToolCall|
   if (config.fileIds.length && (!config.sources.length || /вложен|прикрепл|файл|документ|\bpdf\b|upload|attach|file/i.test(text))) {
     return action('uploads_search',{queries});
   }
-  if (config.sources.includes('academic') && /научн|стать|исследован|публикац|journals?|papers?|study|pubmed/i.test(text)) {
+  if (config.sources.includes('academic') && /научн|стать|исследован|публикац|journals?|papers?|study|pubmed|\barxiv\b/i.test(text)) {
     return action('academic_search',{queries});
   }
   if (config.sources.includes('discussions') && /reddit|реддит|обсужден/i.test(text)) {

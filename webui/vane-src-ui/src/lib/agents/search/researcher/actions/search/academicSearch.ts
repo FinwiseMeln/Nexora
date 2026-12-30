@@ -2,6 +2,7 @@ import z from 'zod';
 import { ResearchAction } from '../../../types';
 import { ResearchBlock } from '@/lib/types';
 import { executeSearch } from './baseSearch';
+import { arxivRequest } from './arxiv';
 
 const schema = z.object({
   queries: z.array(z.string()).describe('List of academic search queries'),
@@ -38,11 +39,21 @@ const academicSearchAction: ResearchAction<typeof schema> = {
 
     if (!researchBlock) throw new Error('Failed to retrieve research block');
 
+    const arxiv = arxivRequest(additionalConfig.originalQuery || '');
+    // Reserve one of the three queries for the user's title. A model may
+    // otherwise send only broad paraphrases or the whole question.
+    const exact = arxiv?.lookup;
+    if (exact && !researchBlock.data.subSteps.some(step =>
+      step.type === 'searching' && step.searching.includes(exact))) {
+      input.queries = [...new Set([exact, ...input.queries])].slice(0, 3);
+    }
+
     const outcome = await executeSearch({
       llm: additionalConfig.llm,
       embedding: additionalConfig.embedding,
       mode: additionalConfig.mode,
       queries: input.queries,
+      arxiv,
       researchBlock: researchBlock,
       session: additionalConfig.session,
       originalQuery: additionalConfig.originalQuery,

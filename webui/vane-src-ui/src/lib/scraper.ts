@@ -47,6 +47,7 @@ export interface ScrapeOptions {
 
 export interface ScrapeResult {
   entries?: Entry[];
+  arxivDateline?: string;
   status: ScrapeStatus;
   kind: 'html' | 'pdf' | 'unknown';
   url: string;
@@ -262,7 +263,7 @@ class Scraper {
     }, this.IDLE_KILL_TIMEOUT);
   }
 
-  private static parseHtml(html: string, url: string): { title: string; text: string } {
+  private static parseHtml(html: string, url: string): { title: string; text: string; arxivDateline?: string } {
     const dom = new JSDOM(html, { url });
     if (/^https:\/\/(?:www\.)?guidelinecentral\.com\/guideline\/\d+\/?(?:\?|$)/.test(url)) {
       // Readability strips numbered recommendations from this site's tables.
@@ -272,10 +273,15 @@ class Scraper {
       dom.window.close();
       return result;
     }
+    // Readability can discard the submission history above the abstract.
+    const record = url.startsWith('https://arxiv.org/abs/') ? dom.window.document : undefined;
+    const arxivDateline = record?.querySelector('.dateline')?.textContent?.trim();
+    const paperTitle = record?.querySelector('meta[name="citation_title"]')?.getAttribute('content')?.trim();
     const parsed = new Readability(dom.window.document).parse();
-    const title = parsed?.title?.trim() || dom.window.document.title?.trim() || '';
+    const title = paperTitle || parsed?.title?.trim() || dom.window.document.title?.trim() || '';
     const text = parsed?.textContent?.trim() || '';
-    return { title, text };
+    dom.window.close();
+    return { title, text, arxivDateline };
   }
 
   private static async scrapeWithPlaywright(
@@ -603,14 +609,15 @@ class Scraper {
           return {kind:'html',status:'parse_error',url:finalUrl,title:'',content:''};
         } finally { dom.window.close(); }
       }
-      const { title, text } = this.parseHtml(decoded, finalUrl);
-      if (text.length >= DEFAULT_MIN_HTML_TEXT_CHARS) {
+      const { title, text, arxivDateline } = this.parseHtml(decoded, finalUrl);
+      if (text.length >= DEFAULT_MIN_HTML_TEXT_CHARS || arxivDateline) {
         return {
           status: 'ok',
           kind: 'html',
           url: finalUrl,
           title,
-          content: `# ${title || 'No title'} - ${finalUrl}\n${text}`,
+          ...(arxivDateline ? { arxivDateline } : {}),
+          content: [`# ${title || 'No title'} - ${finalUrl}`, arxivDateline, text].filter(Boolean).join('\n'),
           httpStatus: response.status,
         };
       }

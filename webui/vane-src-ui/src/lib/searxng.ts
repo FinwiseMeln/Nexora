@@ -7,9 +7,11 @@ export interface SearxngSearchOptions {
   pageno?: number;
 }
 
-interface SearxngSearchResult {
+export interface SearxngSearchResult {
   title: string;
   url: string;
+  engine?: string;
+  publishedDate?: string | null;
   img_src?: string;
   thumbnail_src?: string;
   thumbnail?: string;

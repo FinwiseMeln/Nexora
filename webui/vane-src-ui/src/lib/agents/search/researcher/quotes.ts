@@ -8,6 +8,7 @@ import { STRICT_EXTRACTOR_PROMPT, type FailedSource } from '../evidence';
 import { orphanRating, selectPassages } from './passages';
 
 type Unit = {text:string; page?:number};
+export const documentVersion = (units: Unit[]) => createHash('sha256').update(JSON.stringify(units)).digest('hex');
 type Extraction = {results:Chunk[]; failure?:FailedSource};
 const schema = z.object({items:z.array(z.object({id:z.number().int(), quote:z.string()}))});
 
@@ -50,7 +51,7 @@ function locate(text:string, candidate:string) {
 export async function extractQuotes(units:Unit[], url:string, title:string, question:string,
   queries:string[], llm:BaseLLM<any>, direct=false): Promise<Extraction> {
   const budget = budgetOf(llm);
-  const version = createHash('sha256').update(JSON.stringify(units)).digest('hex');
+  const version = documentVersion(units);
   const pieces = units.flatMap(unit => splitWithOffsets(unit.text,720,60)
     .map(part=>({...part,page:unit.page})));
   const results:Chunk[] = [];

@@ -11,8 +11,8 @@ const fixture = globalThis.offlineSearch = {};
 const types = 'export default null; export const Chunk=null, ResearchBlock=null, SearchResultsResearchBlock=null, ReadingResearchBlock=null, SearchAgentConfig=null, ActionOutput=null, AdditionalConfig=null, ClassifierOutput=null, ResearchAction=null, SearchSources=null, Tool=null, ToolCall=null, ClassifierInput=null, ResearcherInput=null, ResearcherOutput=null, SearchAgentInput=null, Message=null, ReasoningResearchBlock=null, ChatTurnMessage=null, Block=null, TextBlock=null, ModelWithProvider=null;';
 const mocks = new Map([
   ['zod', 'const schema = new Proxy({}, {get: () => () => schema}); export {schema as default, schema as z};'],
-  ['@/lib/searxng', 'export const SearxngSearchOptions=null, searchSearxng=q=>offlineSearch.search(q);'],
-  ['@/lib/scraper', 'export default {scrape: async url=>({status:"ok",kind:"html",title:"Doc",url,content:offlineSearch.text})};'],
+  ['@/lib/searxng', 'export const SearxngSearchOptions=null, searchSearxng=(q,opts)=>offlineSearch.search(q,opts);'],
+  ['@/lib/scraper', 'export default {scrape: async (url,opts)=>offlineSearch.scrape ? offlineSearch.scrape(url,opts) : ({status:"ok",kind:"html",title:"Doc",url,content:offlineSearch.text})};'],
   ['js-tiktoken', 'export const getEncoding=()=>({encode:s=>s.trim().split(/\\s+/)});'],
   ['pdf-parse', 'export class PDFParse {async getText(){return {text:"joined", pages:offlineSearch.pages}} async destroy(){}}'],
   ['pdf-parse/worker', 'export const CanvasFactory=null;'],
@@ -519,6 +519,150 @@ test('an explicit academic request uses only that route if a model skips or emit
     assert.equal((await res.json()).sources.length,1);
     assert.deepEqual(observed,['Найди статью про limit']);
   } finally {fixture.search=initialSearch}
+});
+const paperTitle='Attention Is All You Need';
+const dateline='[Submitted on 12 Jun 2017 (v1), last revised 2 Aug 2023 (this version, v7)]';
+const abstractPage=(url,arxivDateline=dateline)=>({url,status:'ok',kind:'html',title:paperTitle,
+  content:'# '+paperTitle+' - '+url+'\n'+arxivDateline+'\nSome abstract.',arxivDateline});
+const paperQuestion='Найди на arXiv научную статью '+paperTitle+'. Назови год первой публикации и дай ссылку [номер].';
+const paper={url:'http://arxiv.org/abs/1706.03762v7',title:paperTitle,engine:'arxiv',
+  content:'We propose a new simple network architecture.',publishedDate:'2017-06-12T17:57:34',updated:'2023-08-02T00:00:00Z'};
+const review={url:'https://arxiv.org/abs/2306.00001',title:paperTitle+' revisited',
+  content:'The 2017 paper '+paperTitle+' is widely cited.',engine:'arxiv',publishedDate:'2023-06-01T00:00:00Z'};
+async function academic(t,results,{question=paperQuestion,mode='balanced',scrape,queries=['survey'],signal,quotes=[]}={}) {
+  const session=new Session();
+  session.emitBlock({id:'test',type:'research',data:{subSteps:[]}});
+  t.mock.method(fixture,'search',async()=>({results}));
+  fixture.scrape=scrape;
+  t.after(()=>{delete fixture.scrape});
+  const llm={generateObject:async ({stage})=>stage==='picker'?{picked_indices:[]}:{items:quotes}};
+  const output=await ActionRegistry.execute('academic_search',{queries},{session,researchBlockId:'test',mode,
+    embedding:embed(),llm,originalQuery:question,fileIds:[],signal});
+  return buildEvidenceBundle(question,output.results,output.failedSources);
+}
+test('arXiv title search reaches the writer, streamed sources and final year check with the same index',async t=>{
+  const requests=[];
+  t.mock.method(fixture,'search',async(q,opts)=>{
+    requests.push([q,opts]);
+    return {results:q.includes('"'+paperTitle+'"')?[paper]:[review]};
+  });
+  let prompt;
+  fixture.embedding=embed();
+  fixture.llm={generateObject:async()=>structuredClone(classification),async *streamText(input){
+    if(input.stage==='writer'){
+      prompt=input.messages[0].content;
+      yield {contentChunk:'Первая публикация в 2017 году [1].',done:true};
+    } else yield {toolCallChunk:[{id:'a',name:'academic_search',arguments:{queries:['survey','attention overview','background']}},
+      {id:'d',name:'done',arguments:{}}]};
+  }};
+  const response=await POST(new Request('http://localhost/api/search',{method:'POST',body:JSON.stringify({
+    sources:['academic'],stream:true,query:paperQuestion,optimizationMode:'balanced',chatModel:model,embeddingModel:model})}));
+  const events=await lines(response);
+  const hits=events.find(e=>e.type==='sources').data;
+  assert.ok(requests.length<=3 && requests.every(([,opts])=>opts.engines.every(e=>['arxiv','google scholar','pubmed'].includes(e))));
+  assert.ok(requests.some(([q,opts])=>q.includes('ti:"'+paperTitle+'"') && opts.engines.join(',')==='arxiv'));
+  assert.match(hits[0].metadata.url,/\/abs\/1706\.03762/);
+  assert.match(hits[0].metadata.excerpt,/2017-06-12/);
+  assert.ok(prompt.includes(hits[0].content));
+  assert.match(prompt,/<result index="1"[^>]*1706\.03762[^>]*>[^<]*2017-06-12/);
+  assert.equal(events.at(-1).status,'completed');
+  assert.match(events.at(-1).message,/2017 году \[1\]/);
+  assert.equal(checkAnswer('Опубликована в 2023 году [1].',hits).reason,'conflicting_evidence');
+});
+test('arXiv exact title outranks twenty reviews and an undated duplicate even with a lower similarity',async t=>{
+  const rows=Array.from({length:20},(_,i)=>({...review,url:'https://arxiv.org/abs/2306.'+(10000+i)}));
+  const {citedChunks}=await academic(t,[...rows,{...paper,engine:'google scholar',publishedDate:'2023-01-02'},
+    {...paper,title:'Attention  Is All You Need',content:'B'}],{mode:'speed'});
+  assert.equal(citedChunks.length,20);
+  assert.match(citedChunks[0].metadata.url,/1706\.03762/);
+  assert.match(citedChunks[0].content,/2017-06-12/);
+  assert.doesNotMatch(citedChunks[0].content,/2023/);
+});
+test('arXiv exact ID uses the record date, never digits from the ID, an update or a similar title',async t=>{
+  const original={...paper,title:'Other paper',url:'https://arxiv.org/abs/1912.12345v3',publishedDate:'2020-01-01T00:00:00Z'};
+  const {citedChunks}=await academic(t,[review,original],{question:'First submission year of arXiv:1912.12345?'});
+  assert.equal(citedChunks[0].metadata.title,original.title);
+  assert.equal(checkAnswer('Submitted in 2020 [1].',citedChunks).status,'completed');
+  assert.equal(checkAnswer('arXiv:1912.12345 was submitted in 2020 [1].',citedChunks).status,'completed');
+  for(const year of [2019,2023]) assert.equal(checkAnswer('Submitted in '+year+' [1].',citedChunks).reason,'conflicting_evidence');
+});
+test('arXiv first submission cannot be supported by an unrelated year in the abstract',async t=>{
+  const title='Orbits of Distant Moons';
+  const {citedChunks}=await academic(t,[{...paper,title,content:'A data set from 2015 was reprocessed in 2023.',
+    publishedDate:'2021-02-03T09:42:41',url:'https://arxiv.org/abs/2102.00123v2'}],
+    {question:'Когда впервые опубликована «'+title+'» на arXiv?'});
+  assert.equal(checkAnswer('Первая публикация в 2021 году [1].',citedChunks).status,'completed');
+  for(const year of [2015,2023])assert.equal(checkAnswer('Первая публикация в '+year+' году [1].',citedChunks).reason,'conflicting_evidence');
+});
+test('arXiv missing submission cannot be replaced by the revision date in a snippet',async t=>{
+  const {citedChunks,bundle}=await academic(t,[{...paper,publishedDate:null,content:'Last revised 2 Aug 2023.'}],{
+    scrape:async url=>({url,status:'timeout'}),
+  });
+  assert.equal(citedChunks.length,1);
+  assert.equal(bundle.failed_sources[0].status,'timeout');
+  assert.equal(checkAnswer('2023 [1]',citedChunks).reason,'conflicting_evidence');
+});
+test('arXiv optional record read respects cancellation',async t=>{
+  const controller=new AbortController();
+  await assert.rejects(academic(t,[{...paper,publishedDate:null}],{signal:controller.signal,scrape:async()=>{
+    controller.abort();
+    throw controller.signal.reason;
+  }}),{name:'AbortError'});
+});
+test('arXiv uses only the original submission line when the result came from a different engine',async t=>{
+  const reads=[];
+  const {bundle,citedChunks}=await academic(t,[{...paper,engine:'google scholar',url:'https://arxiv.org/pdf/1706.03762v7.pdf',publishedDate:'2023-08-02'}],{
+    scrape:async(url,options)=>{
+      reads.push({url,options});
+      return abstractPage(url);
+    }});
+  assert.deepEqual(reads.map(r=>r.url),['https://arxiv.org/abs/1706.03762']);
+  assert.equal(reads[0].options.disablePlaywrightFallback,true);
+  assert.match(formatEvidenceForWriter(bundle),/Submitted on 12 Jun 2017/);
+  assert.equal(checkAnswer('2017 [1]',citedChunks).status,'completed');
+  assert.equal(checkAnswer('2023 [1]',citedChunks).reason,'conflicting_evidence');
+});
+test('arXiv quality retains a located first submission even if the picker ignores the primary record',async t=>{
+  const {citedChunks}=await academic(t,[review,paper],{mode:'quality',scrape:async url=>abstractPage(url),
+    quotes:[{id:0,quote:dateline}]});
+  const source=citedChunks[0];
+  assert.ok(source?.metadata.chunkId);
+  assert.match(source.metadata.excerpt,/Submitted on 12 Jun 2017/);
+  assert.equal(source.metadata.end-source.metadata.start,source.metadata.excerpt.length);
+  assert.equal(abstractPage(source.metadata.url).content.slice(source.metadata.start,source.metadata.end),source.metadata.excerpt);
+  assert.doesNotMatch(source.content,/2023/);
+  for(const chunk of citedChunks)assert.equal(checkAnswer('Впервые опубликована в 2023 году [1].',[chunk]).reason,'conflicting_evidence');
+});
+test('arXiv title lookup failure leaves other academic engines available',async t=>{
+  t.mock.method(fixture,'search',async(q,opts)=>{
+    if(opts.engines.length===1)throw Error('offline');
+    return {results:[review]};
+  });
+  const llm={async *streamText(){yield {toolCallChunk:[{id:'d',name:'done',arguments:{}}]}}};
+  const res=await new Researcher().research(new Session(),{config:{...config(llm),sources:['academic'],embedding:embed()},
+    classification,followUp:paperQuestion,chatHistory:[]});
+  assert.deepEqual(res.searchFindings.map(c=>c.metadata.url),[review.url]);
+  assert.equal(res.failedSources[0].status,'search_error');
+});
+for(const failure of ['timeout','revised only','different paper','invalid date','different title']) test('arXiv rejects unverified dates and retains other results on '+failure,async t=>{
+  const {citedChunks,bundle}=await academic(t,[{...paper,publishedDate:'2017-02-30T00:00:00Z'},review],{scrape:async url=>{
+    if(failure==='timeout')throw Error('timeout');
+    if(failure==='different title')return {...abstractPage(url),title:review.title};
+    return abstractPage(failure==='different paper'?review.url:url,
+      failure==='revised only'?'[Revised on 2 Aug 2023 (v2)]':failure==='invalid date'?'[Submitted on 31 Feb 2017]':'[Submitted on 12 Jun 2017]');
+  }});
+  assert.equal(bundle.failed_sources.length,1);
+  assert.ok(citedChunks.some(c=>c.metadata.url.includes('2306.00001')));
+  const source=citedChunks.find(c=>c.metadata.url.includes('1706.03762'));
+  assert.ok(source);
+  for(const year of [2017,2023])assert.equal(checkAnswer(year+' [1]',[source]).reason,'conflicting_evidence');
+});
+test('an unrelated host and a mere mention cannot trigger an arXiv record read',async t=>{
+  let reads=0;
+  const {citedChunks}=await academic(t,[{...paper,url:'https://arxiv.org.example.com/abs/1706.03762'},review],
+    {scrape:async()=>{reads++;throw Error('unexpected read')}});
+  assert.equal(reads,0);
+  assert.doesNotMatch(citedChunks.find(c=>c.metadata.title===paperTitle).content,/2017/);
 });
 test('an invented URL cannot replace the requested URL or enable fetching with all sources off',async()=>{
   fixture.text='Example page';

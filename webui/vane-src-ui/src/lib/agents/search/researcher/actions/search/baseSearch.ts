@@ -11,11 +11,13 @@ import {choose, guidelineQuery, key, trace} from '../../evidence';
 import { extractQuotes } from '../../quotes';
 import Scraper from '@/lib/scraper';
 import type { FailedSource } from '../../../evidence';
+import { abstractUrl, arxivMatch, arxivPriority, datedResult, withSubmission, type ArxivRequest } from './arxiv';
 
 export const executeSearch = async (input: {
   queries: string[];
   mode: SearchAgentConfig['mode'];
   searchConfig?: SearxngSearchOptions;
+  arxiv?: ArxivRequest;
   acceptUrl?: (url: string) => boolean;
   researchBlock: ResearchBlock;
   session: InstanceType<typeof SessionManager>;
@@ -47,7 +49,7 @@ export const executeSearch = async (input: {
 
   const failedSources: FailedSource[] = [];
   const responses = await Promise.allSettled(input.queries.map(q =>
-    searchSearxng(q, input.searchConfig)));
+    searchSearxng(q, q === input.arxiv?.lookup ? {engines: ['arxiv']} : input.searchConfig)));
   input.signal?.throwIfAborted();
   const searchResults: Chunk[] = [];
   for (const [index, response] of responses.entries()) {
@@ -59,10 +61,14 @@ export const executeSearch = async (input: {
     for (const engine of response.value.unresponsiveEngines ?? []) {
       failedSources.push({url:queryId + ':' + engine, status:'search_error'});
     }
-    const chunks = response.value.results.map<Chunk>((r, rank) => ({
-      content:r.content || r.title,
-      metadata:{title:r.title,url:r.url,kind:'snippet',status:'ok',rank:rank+1,queryIndex:index},
-    })).filter(chunk => !input.acceptUrl || input.acceptUrl(chunk.metadata.url));
+    const chunks = response.value.results.map<Chunk>((r, rank) => {
+      const arxiv = input.arxiv && arxivMatch(input.arxiv, r);
+      return {
+        content:r.content || r.title,
+        metadata:{title:r.title,url:r.url,kind:'snippet',status:'ok',rank:rank+1,queryIndex:index,
+          ...(arxiv ? {arxiv} : {})},
+      };
+    }).filter(chunk => !input.acceptUrl || input.acceptUrl(chunk.metadata.url));
     if (input.mode !== 'quality' && chunks.length) {
       // Bound inference batches. An unavailable score must never outrank a measured one.
       try {
@@ -92,14 +98,18 @@ export const executeSearch = async (input: {
   if (input.mode !== 'quality') {
     const seen = new Set<string>();
     const results = [...searchResults].sort((a,b) =>
+      arxivPriority(b) - arxivPriority(a) ||
       (b.metadata.similarity ?? -Infinity) - (a.metadata.similarity ?? -Infinity) ||
       a.metadata.rank - b.metadata.rank)
       .filter(chunk => {
-        const id = key(chunk.metadata.url);
+        const id = chunk.metadata.arxiv ? abstractUrl(chunk) : key(chunk.metadata.url);
         if (!id || seen.has(id)) return false;
         seen.add(id);
         return true;
       }).slice(0,20);
+    if (input.arxiv?.date && results[0]?.metadata.arxiv) {
+      results[0] = await datedResult(results[0], failedSources, input.signal);
+    }
     return {results,failedSources};
   } else {
     if (!searchResults.length) return {results:[],failedSources};
@@ -107,7 +117,9 @@ export const executeSearch = async (input: {
     for (const step of researchBlock.data.subSteps)
       if (step.type === 'reading') for (const c of step.reading) seen.add(key(c.metadata.url));
     const distinct = new Set<string>();
-    const candidates = searchResults.filter(r=>{
+    const ordered = input.arxiv ? [...searchResults].sort((a,b) => arxivPriority(b) - arxivPriority(a)) : searchResults;
+    const candidates = ordered.map(r => input.arxiv?.date && r.metadata.arxiv
+      ? {...r, metadata: {...r.metadata, url: abstractUrl(r)}} : r).filter(r=>{
       const url = key(r.metadata.url);
       if (!url || distinct.has(url) || seen.has(url)) {
         trace('duplicate_or_invalid',url);
@@ -167,7 +179,8 @@ export const executeSearch = async (input: {
       if (budget?.exhausted) return {picked_indices: []};
       throw err;
     });
-    const filteredResults = choose(candidates, pickerResponse.picked_indices, seen,
+    const picks = candidates[0].metadata.arxiv ? [0, ...pickerResponse.picked_indices] : pickerResponse.picked_indices;
+    const filteredResults = choose(candidates, picks, seen,
       guidelineQuery(input.originalQuery || input.queries.join(' ')));
 
     if (filteredResults.length > 0) {
@@ -233,9 +246,10 @@ export const executeSearch = async (input: {
 
           const extraction = await extractQuotes(units, sourceUrl, sourceTitle,
             originalQuery, input.queries, input.llm);
-          byDocument[index] = extraction.results;
-          accepted = extraction.results.length;
-          if (extraction.failure) {
+          byDocument[index] = input.arxiv?.date && result.metadata.arxiv
+            ? withSubmission(result, scrapedData, extraction.results) : extraction.results;
+          accepted = byDocument[index].length;
+          if (!accepted && extraction.failure) {
             reason = extraction.failure.status;
             failedSources.push(extraction.failure);
           }

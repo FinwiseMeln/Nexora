@@ -20,6 +20,10 @@ export const getWriterPrompt = (
 `
     : '';
 
+  const arxivStyle = /\barxiv\b/i.test(originalQuery ?? '')
+    ? '- For the first arXiv posting, cite the dated record of the requested paper itself. Use its first submission (v1). Distinguish later revisions and journal publication. If only a review mentions the paper, say the original date is unverified. Never infer a year from an identifier.\n'
+    : '';
+
   const publicationStyle = /[а-яё]/i.test(originalQuery ?? '') && /<result\s+index=/.test(context)
     ? `- Для ответа на русском пиши естественно и без повторов. На короткий вопрос дай вывод с условиями и оценкой один раз, затем укажи источник и дату. Встрой важную оговорку в текст.
 - Передай смысл иностранного текста без кавычек. Если нужна точная цитата, отдели оригинал от перевода. Для руководства используй общепринятое краткое название или сокращения ведущих организаций без перечня всех соавторов. Сохрани точные коды оценок.
@@ -39,7 +43,7 @@ ${shortExplanation}${publicationStyle}- For guidelines use the newest applicable
 - Compression must preserve every requested supported date, numeric value, unit, threshold, population, edition, class and evidence level with its citation. Remove background first. Never merge divergent scales. Identify missing requested fields briefly.
 - Keep each population, eligibility condition, intervention, outcome, class and evidence level together as one supported statement. Preserve strict versus inclusive thresholds. Never carry a rating to another population even when the direction agrees. If the other group lacks a verified rating, omit that rating and avoid wording that implies equivalence. Omit unrequested groups unless essential for safety.
 - Prefer the original publication for each claim it directly supports. Cite the exact row for a rating and the publication record for a date. Do not cite a summary alongside a sufficient primary quotation. When only a summary supports a claim, identify it as secondary. A cover page establishes bibliographic facts only. Distinguish online publication from issue dates.
-1. Explicit length, format, and scope requests in the user's question (for example: "exactly five sentences", "only date and source", "give a detailed comparative report") ALWAYS take priority over the default mode depth.
+${arxivStyle}1. Explicit length, format, and scope requests in the user's question (for example: "exactly five sentences", "only date and source", "give a detailed comparative report") ALWAYS take priority over the default mode depth.
 2. ${modeGuidance}
 3. There is NO minimum word count in any mode. Never force a blog-post or article format when a direct, concise answer fits better.
 4. Put the direct conclusion FIRST.

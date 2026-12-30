@@ -104,6 +104,7 @@ Use the exact nonempty `providerId` from `/api/providers`. The example uses a sa
 - **`optimizationMode`** (string, optional): Specifies the optimization mode to control the balance between performance and quality. Available modes:
 
   - `speed` (default) and `balanced` use ranked search snippets with different research iteration limits.
+    For explicit arXiv date requests, a matching paper may include its first submission date from the arXiv engine. If unavailable, the search can read the matching abstract page and return a located submission quote. A revision or journal publication can have a different date.
   - `quality` selects documents and extracts passages. Extraction can fail even when a search snippet was available.
 
 - **`query`** (string, required): The search query or question.
