@@ -19,6 +19,15 @@ For example, if the user is interested in public opinion on electric vehicles, y
 If this tool is present and no other tools are more relevant, you MUST use this tool to get the needed social media information.
 `;
 
+function isReddit(url: string) {
+  try {
+    const host = new URL(url).hostname;
+    return host === 'reddit.com' || host.endsWith('.reddit.com');
+  } catch {
+    return false;
+  }
+}
+
 const socialSearchAction: ResearchAction<typeof schema> = {
   name: 'social_search',
   schema: schema,
@@ -26,9 +35,7 @@ const socialSearchAction: ResearchAction<typeof schema> = {
   getToolDescription: () =>
     "Use this tool to perform social media searches for relevant posts, discussions, and trends related to the user's query. Provide a list of concise search queries that will help gather comprehensive social media information on the topic at hand.",
   enabled: (config) =>
-    config.sources.includes('discussions') &&
-    config.classification.classification.skipSearch === false &&
-    config.classification.classification.discussionSearch === true,
+    config.sources.includes('discussions'),
   execute: async (input, additionalConfig) => {
     input.queries = (
       Array.isArray(input.queries) ? input.queries : [input.queries]
@@ -41,6 +48,7 @@ const socialSearchAction: ResearchAction<typeof schema> = {
     if (!researchBlock) throw new Error('Failed to retrieve research block');
 
     const outcome = await executeSearch({
+      acceptUrl: isReddit,
       llm: additionalConfig.llm,
       embedding: additionalConfig.embedding,
       mode: additionalConfig.mode,
@@ -56,14 +64,8 @@ const socialSearchAction: ResearchAction<typeof schema> = {
 
     return {
       type: 'search_results',
-      results: outcome.results.filter((result) => {
-        try {
-          const host = new URL(result.metadata.url).hostname;
-          return host === 'reddit.com' || host.endsWith('.reddit.com');
-        } catch {
-          return false;
-        }
-      }),
+      // A redirect during document extraction can change the host.
+      results: outcome.results.filter(result => isReddit(result.metadata.url)),
       failedSources: outcome.failedSources,
     };
   },

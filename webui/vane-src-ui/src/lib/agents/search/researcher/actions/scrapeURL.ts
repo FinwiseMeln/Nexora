@@ -3,16 +3,8 @@ import z from 'zod';
 import { ResearchAction } from '../../types';
 import { Chunk, ReadingResearchBlock } from '@/lib/types';
 import Scraper from '@/lib/scraper';
-import { splitText } from '@/lib/utils/splitText';
-import { STRICT_EXTRACTOR_PROMPT, type FailedSource } from '../../evidence';
-
-const extractorSchema = z.object({
-  extracted_facts: z
-    .string()
-    .describe(
-      'Factual evidence strictly supported by the source document that answers the original user query.',
-    ),
-});
+import { extractQuotes } from '../quotes';
+import type { FailedSource } from '../../evidence';
 
 const schema = z.object({
   urls: z.array(z.string()).describe('A list of URLs to scrape content from.'),
@@ -42,12 +34,12 @@ const scrapeURLAction: ResearchAction<typeof schema> = {
       additionalConfig.researchBlockId,
     );
 
-    const results: Chunk[] = [];
+    const byDocument: Chunk[][] = [];
     const failedSources: FailedSource[] = [];
     const originalQuery = additionalConfig.originalQuery || '';
 
     await Promise.all(
-      params.urls.map(async (url) => {
+      params.urls.map(async (url,index) => {
         const budget = budgetOf(additionalConfig.llm);
         if (budget?.documents.has(url)) return;
         budget?.documents.add(url);
@@ -132,61 +124,15 @@ const scrapeURLAction: ResearchAction<typeof schema> = {
               ? scraped.selectedPages.map((p) => ({ page: p.num, text: p.text }))
               : [{ text: scraped.content }];
 
-          for (const unit of units) {
-            const chunks = splitText(unit.text, 4000, 500);
-            let accumulatedContent = '';
-            let kind: 'full_text' | 'extracted_fact' = 'full_text';
-
-            if (chunks.length > 1 && originalQuery) {
-              try {
-                await Promise.all(
-                  chunks.map(async (chunk) => {
-                    const pageMeta = unit.page !== undefined ? ` page="${unit.page}"` : '';
-                    const run = () => additionalConfig.llm.generateObject<
-                      typeof extractorSchema
-                    >({
-                      messages: [
-                        { role: 'system', content: STRICT_EXTRACTOR_PROMPT },
-                        {
-                          role: 'user',
-                          content: `<original_query>${originalQuery}</original_query>\n<document_meta url="${finalUrl}" title="${title}"${pageMeta} />\n<scraped_data>${chunk}</scraped_data>`,
-                        },
-                      ],
-                      stage: 'extractor', schema: extractorSchema,
-                    });
-                    const extracted = await (budget ? budget.extract(run) : run());
-                    const facts = (extracted.extracted_facts || '').trim();
-                    if (facts) accumulatedContent += facts + '\n';
-                  }),
-                );
-                kind = 'extracted_fact';
-              } catch (err) {
-                console.log('Error during extraction, falling back to full text', err);
-                accumulatedContent = chunks[0];
-              }
-            } else {
-              accumulatedContent = unit.text;
-            }
-
-            if (accumulatedContent.trim()) {
-              results.push({
-                content: accumulatedContent.trim(),
-                metadata: {
-                  url: finalUrl,
-                  title,
-                  ...(unit.page !== undefined ? { page: unit.page } : {}),
-                  kind,
-                  status: 'ok',
-                  excerpt: unit.text.replace(/\s+/g, ' ').trim().slice(0, 400),
-                },
-              });
-            }
-          }
-        } catch (error: any) {
+          const extraction = await extractQuotes(units, finalUrl, title, originalQuery,
+            [], additionalConfig.llm, true);
+          byDocument[index] = extraction.results;
+          if (extraction.failure) failedSources.push(extraction.failure);
+        } catch {
+          additionalConfig.signal?.throwIfAborted();
           failedSources.push({
             url,
             status: 'parse_error',
-            error: error?.message ?? String(error),
           });
         }
       }),
@@ -194,7 +140,7 @@ const scrapeURLAction: ResearchAction<typeof schema> = {
 
     return {
       type: 'search_results',
-      results,
+      results:byDocument.flat(),
       failedSources,
     };
   },

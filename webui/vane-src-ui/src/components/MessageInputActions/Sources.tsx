@@ -30,7 +30,7 @@ const sourcesList = [
     ),
   },
   {
-    name: 'Соцсети',
+    name: 'Reddit',
     key: 'discussions',
     icon: (
       <NetworkIcon className="h-[15px] w-[15px] shrink-0" aria-hidden="true" />

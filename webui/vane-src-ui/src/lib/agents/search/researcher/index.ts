@@ -5,6 +5,7 @@ import {directory, editionLead, editionWarning, superseded} from './editions';
 import {lookupTable} from './catalog';
 import {z} from 'zod';
 import type {Chunk} from '@/lib/types';
+import { allowedCalls, requestedRoute } from '../routing';
 import { budgetOf } from '../budget';
 import { ActionOutput, ResearcherInput, ResearcherOutput } from '../types';
 import { ActionRegistry } from './actions';
@@ -44,6 +45,12 @@ class Researcher {
         sources: input.config.sources,
       });
 
+    const required = requestedRoute(input.followUp,input.config);
+    const allowed = new Set(availableTools.map(tool=>tool.name));
+    const requestedUrls: string[] = required?.name === 'scrape_url' ? required.arguments.urls : [];
+    const readableUrls = new Set(requestedUrls);
+    const seenQueries = new Set<string>();
+    let attempted = false;
     const researchBlockId = crypto.randomUUID();
 
     session.emitBlock({
@@ -230,7 +237,15 @@ class Researcher {
         }
       }
 
-      if (!finalToolCalls.length || finalToolCalls[finalToolCalls.length - 1].name === 'done') {
+      input.signal?.throwIfAborted();
+      const done = finalToolCalls.some(call => call.name === 'done');
+      finalToolCalls = allowedCalls(finalToolCalls,allowed,seenQueries,readableUrls);
+      if (required && !attempted && !finalToolCalls.some(call=>call.name === required.name) &&
+          (done || !finalToolCalls.length || i+1 === maxIteration)) {
+        finalToolCalls.push(...allowedCalls([required],allowed,seenQueries,readableUrls));
+      }
+      if (finalToolCalls.some(call=>call.name===required?.name)) attempted = true;
+      if (!finalToolCalls.length || (done && finalToolCalls.every(call => call.name === '__reasoning_preamble'))) {
         if (missing.length && !retried && i+1 < maxIteration && !budget?.exhausted) {
           retried = true;
           trace('retry_missing_fields');
@@ -302,12 +317,21 @@ class Researcher {
         researchBlockId: researchBlockId,
         fileIds: input.config.fileIds,
         mode: input.config.mode,
-        originalQuery: input.followUp,
+        originalQuery: input.chatHistory.length && input.classification.standaloneFollowUp
+          ? input.classification.standaloneFollowUp + '\n' + input.followUp : input.followUp,
         signal: budget?.research ?? input.signal,
       });
 
       const actionResults = await (budget ? budget.untilCutoff(work) : work);
       actionOutput.push(...actionResults);
+      // Follow up only on URLs returned by the selected sources or supplied in the question.
+      if (!requestedUrls.length) {
+        for (const action of actionResults) if (action.type === 'search_results') {
+          for (const hit of action.results) {
+            if (/^https?:\/\//i.test(hit.metadata.url)) readableUrls.add(hit.metadata.url);
+          }
+        }
+      }
       if (discover) {
         const research = session.getBlock(researchBlockId);
         if (research?.type === 'research') for (const step of research.data.subSteps) {
@@ -337,6 +361,7 @@ class Researcher {
           } : action),
         });
       });
+      if (done) break;
       } catch (err) {
         if (!budget?.exhausted) throw err;
         budget.deadline.throwIfAborted();
@@ -357,9 +382,18 @@ class Researcher {
     );
     // Keep complete citations only, before assigning IDs. Leave space for
     // instructions, conversation and the 8192-token writer output.
-    let space = 24000;
-    const searchResults = (verified ?? [...catalogEvidence,...searchActionOutputs.flatMap((a) => a.results)]).filter(chunk => {
-      if (!budget) return true;
+    let space = Math.min(budget ? 24000 : Infinity, input.evidenceLimit ?? Infinity);
+    const candidates = verified ?? [...catalogEvidence,...searchActionOutputs.flatMap(a => a.results)];
+    const seenPassages = new Set<string>();
+    const distinct = candidates.filter(chunk => {
+      const {url,page,version,start,end} = chunk.metadata;
+      const id = JSON.stringify([url,page,version,start,end,chunk.content]);
+      if (seenPassages.has(id)) return false;
+      seenPassages.add(id);
+      return true;
+    });
+    const searchResults = distinct.filter(chunk => {
+      if (!Number.isFinite(space)) return true;
       const cost = getTokenCount(chunk.content + JSON.stringify(chunk.metadata)) + 32;
       if (cost > space) return false;
       space -= cost;
@@ -375,9 +409,11 @@ class Researcher {
       failedSources,
     );
 
+    input.signal?.throwIfAborted();
     session.emitBlock({
       id: crypto.randomUUID(),
       type: 'source',
+      failedSources: evidenceBundle.failed_sources,
       data: citedChunks,
     });
 

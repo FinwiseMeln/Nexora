@@ -26,7 +26,7 @@ import { useChat, Section } from '@/lib/hooks/useChat';
 import Citation from './MessageRenderer/Citation';
 import AssistantSteps from './AssistantSteps';
 import { ResearchBlock } from '@/lib/types';
-import { splitTextByCitations } from '@/lib/formatCitations';
+import { citationHref, splitTextByCitations } from '@/lib/formatCitations';
 import Renderer from './Widgets/Renderer';
 import CodeBlock from './MessageRenderer/CodeBlock';
 
@@ -39,7 +39,7 @@ const MODE_LABELS: Record<string, string> = {
 const SOURCE_LABELS: Record<string, string> = {
   web: 'Веб',
   academic: 'Наука',
-  discussions: 'Соцсети',
+  discussions: 'Reddit',
 };
 
 const ThinkTagProcessor = ({
@@ -93,7 +93,9 @@ const MessageBox = ({
     setModelLabel(chatModelProvider?.key || '');
   }, [chatModelProvider]);
 
-  const isSpeedMode = optimizationMode === 'speed';
+  const request = section.message.responseBlocks.find(block=>block.type==='request')?.data;
+  const mode = request?.mode ?? optimizationMode;
+  const isSpeedMode = mode === 'speed';
   const parsedMessage = section.parsedTextBlocks.join('\n\n');
   const speechMessage = section.speechMessage || '';
   const thinkingEnded = section.thinkingEnded;
@@ -103,6 +105,8 @@ const MessageBox = ({
       block.type === 'source',
   );
   const sources = sourceBlocks.flatMap((block) => block.data);
+  const autoMedia = isLast && (request?.sources ?? activeSources).includes('web') &&
+    sources.some(source => /^https?:\/\//i.test(source.metadata.url));
   const hasContent = section.parsedTextBlocks.length > 0;
   const isError = section.message.status === 'error';
   const isStopped = section.message.responseBlocks.some(
@@ -157,7 +161,7 @@ const MessageBox = ({
           <React.Fragment key={state.key}>
             {segments.map((seg, idx) =>
               seg.type === 'citation' ? (
-                <Citation key={`${state.key}-c-${idx}`} href={seg.href}>
+                <Citation key={`${state.key}-c-${idx}`} href={seg.href} source={sources[Number(seg.label)-1]}>
                   {seg.label}
                 </Citation>
               ) : (
@@ -180,7 +184,12 @@ const MessageBox = ({
         },
       },
       citation: {
-        component: Citation,
+        component: ({children}: {children?: React.ReactNode}) => {
+          const label = String(children ?? '').replace(/^\[|\]$/g,'');
+          const source = sources[Number(label)-1];
+          return source ? <Citation source={source} href={citationHref(source)}>{label}</Citation>
+            : <span>〔не подтверждено источником〕</span>;
+        },
       },
       table: {
         component: TableWrapper,
@@ -232,8 +241,8 @@ const MessageBox = ({
     },
   };
 
-  const modeLabel = MODE_LABELS[optimizationMode] || optimizationMode;
-  const activeSourceLabels = (activeSources || [])
+  const modeLabel = MODE_LABELS[mode] || mode;
+  const activeSourceLabels = (request?.sources ?? activeSources ?? [])
     .map((s) => SOURCE_LABELS[s] || s)
     .filter(Boolean);
   const researchBlocks = section.message.responseBlocks.filter(
@@ -277,7 +286,25 @@ const MessageBox = ({
 
         {/* Speed mode: compact collapsible sources before steps/answer; Balanced/Quality: full cards */}
         {sources.length > 0 && (
-          <MessageSources sources={sources} compact={isSpeedMode} />
+          <MessageSources sources={sources} compact={isSpeedMode} answer={parsedMessage} />
+        )}
+
+        {sourceBlocks.some(block=>block.failedSources?.length) && (
+          <p role="status" className="text-xs text-vane-on-surface-muted">
+            {Array.from(new Set(sourceBlocks.flatMap(block=>(block.failedSources ?? []).map(source=>{
+              switch (source.status) {
+                case 'rejected_quote': return 'Часть цитат не совпала с оригиналом.';
+                case 'no_match': return 'В части документов не найден подходящий фрагмент.';
+                case 'extract_error': return 'Не удалось извлечь цитаты из части документов.';
+                case 'index_error': return 'Не удалось прочитать индекс вложения. Прикрепите файл заново.';
+                case 'embedding_error': return 'Смысловой поиск частично недоступен.';
+                default: return 'Часть источников недоступна.';
+              }
+            })))).join(' ')}
+          </p>
+        )}
+        {sources.some(source=>source.metadata.retrieval==='lexical') && (
+          <p className="text-xs text-vane-on-surface-muted">По части вложений выполнен текстовый поиск. Для смыслового поиска выберите исходную модель или прикрепите файл заново.</p>
         )}
 
         {/* Research Steps */}
@@ -351,7 +378,7 @@ const MessageBox = ({
               </h3>
               {isLast && loading && hasContent && (
                 <span className="text-[12px] text-vane-on-surface-muted">
-                  Формируется…
+                  Предварительный текст · проверяем ссылки…
                 </span>
               )}
             </div>
@@ -475,12 +502,12 @@ const MessageBox = ({
         >
           <SearchImages
             query={section.message.query}
-            auto={isLast && sources.length > 0}
+            auto={autoMedia}
             chatHistory={chatHistory.slice(0, (sectionIndex + 1) * 2)}
             messageId={section.message.backendId}
           />
           <SearchVideos
-            auto={isLast && sources.length > 0}
+            auto={autoMedia}
             chatHistory={chatHistory.slice(0, (sectionIndex + 1) * 2)}
             query={section.message.query}
             messageId={section.message.backendId}

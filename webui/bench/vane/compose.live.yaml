@@ -1,0 +1,39 @@
+# Last override after vane/compose.yaml and vane/tokenharbor.yaml.
+# Use a separate project, ephemeral chat storage and the existing read-only Q8 cache.
+name: nexora-search-review
+services:
+  vane:
+    image: nexora-search-review-vane:candidate
+    restart: 'no'
+    ports: !override
+      - '127.0.0.1:3131:3000'
+    volumes: !override
+      - type: tmpfs
+        target: /home/vane/data
+      - local_q8:/home/vane/node_modules/@huggingface/transformers/.cache:ro
+    command:
+      - node
+      - -e
+      - |
+        const fs = require('node:fs');
+        const local = 'Xenova/paraphrase-multilingual-MiniLM-L12-v2';
+        const cache = 'node_modules/@huggingface/transformers/.cache/' + local + '/';
+        for (const file of ['config.json','tokenizer.json','tokenizer_config.json','onnx/model_quantized.onnx']) {
+          if (!fs.statSync(cache + file).size) throw Error('Missing cached model file');
+        }
+        const models = ['deepseek-v4.1-flash:free', 'subq-savant-1.5', 'deepseek-v4.1-flash-1214'];
+        const modelProviders = [
+          {id:'review-local',type:'transformers',name:'Transformers',config:{},chatModels:[],embeddingModels:[],
+            hash:require('node:crypto').createHash('sha256').update('{}').digest('hex'),
+            modelSelection:{chat:[],embedding:[local]}},
+          {id:'review-harbor',type:'openai',name:'Token Harbor',
+            config:{apiKey:'secret:tokenharbor',baseURL:'https://tokenharbor.ai/v1'},
+            chatModels:models.map(key=>({key,name:key})),embeddingModels:[]}
+        ];
+        fs.writeFileSync('data/config.json', JSON.stringify({version:1,setupComplete:true,
+          preferences:{},personalization:{},search:{searxngURL:'http://search:8080'},modelProviders}),{flag:'wx'});
+        require('./server.js');
+volumes:
+  local_q8:
+    external: true
+    name: nexora-vane_embeddings

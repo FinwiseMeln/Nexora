@@ -7,9 +7,8 @@ export const GET = async (req: Request) => {
 
     const activeProviders = await registry.getActiveProviders();
 
-    const filteredProviders = activeProviders.filter((p) => {
-      return !p.chatModels.some((m) => m.key === 'error');
-    });
+    const filteredProviders = activeProviders.map(provider => provider.unavailable
+      ? {...provider, chatModels:[], embeddingModels:[]} : provider);
 
     return Response.json(
       {

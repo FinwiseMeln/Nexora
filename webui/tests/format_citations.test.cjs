@@ -79,16 +79,19 @@ test('splitTextByCitations preserves non-numeric and mixed brackets', () => {
   ]);
 });
 
-test('splitTextByCitations drops out-of-range numeric citation', () => {
+test('splitTextByCitations marks out-of-range numeric citation', () => {
   assert.deepEqual(splitTextByCitations('См. [99].', SOURCES), [
     { type: 'text', value: 'См. ' },
+    { type: 'text', value: '〔не подтверждено источником〕' },
     { type: 'text', value: '.' },
   ]);
 });
 
-test('splitTextByCitations strips numeric markers without sources', () => {
+test('splitTextByCitations marks numeric references without sources', () => {
   assert.deepEqual(splitTextByCitations('Ответ [1].', []), [
-    { type: 'text', value: 'Ответ .' },
+    { type: 'text', value: 'Ответ ' },
+    { type: 'text', value: '〔не подтверждено источником〕' },
+    { type: 'text', value: '.' },
   ]);
 });
 

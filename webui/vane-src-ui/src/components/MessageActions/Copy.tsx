@@ -2,7 +2,7 @@ import { Check, Copy as CopyIcon } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Section } from '@/lib/hooks/useChat';
-import { normalizeCitationsForCopy } from '@/lib/formatCitations';
+import { citationHref, normalizeCitationsForCopy, usedReferences } from '@/lib/formatCitations';
 import { SourceBlock, TextBlock } from '@/lib/types';
 
 const Copy = ({
@@ -26,16 +26,14 @@ const Copy = ({
       .filter((b): b is SourceBlock => b.type === 'source' && b.data.length > 0)
       .flatMap((b) => b.data);
 
-    const contentToCopy = `${bodyText}${
-      sources.length > 0
-        ? `\n\nИсточники:\n${sources
-            .map(
-              (s, i) =>
-                `[${i + 1}] ${s.metadata.url.startsWith('file_id://') ? s.metadata.fileName || 'Файл' : s.metadata.url}`,
-            )
-            .join('\n')}`
-        : ''
-    }`;
+    const used = usedReferences(bodyText);
+    const citations = sources.flatMap((s,i)=>{
+      if (!used.has(i+1)) return [];
+      const {fileName,page,excerpt} = s.metadata;
+      const label = fileName ? fileName + (page ? ' · с. '+page : '') : citationHref(s);
+      return ['['+(i+1)+'] '+label+(fileName && excerpt ? '\n'+excerpt : '')];
+    });
+    const contentToCopy = bodyText + (citations.length ? '\n\nИсточники\n'+citations.join('\n') : '');
 
     try {
       await navigator.clipboard.writeText(contentToCopy);

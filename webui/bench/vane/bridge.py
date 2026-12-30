@@ -402,8 +402,9 @@ def evidence_summary(item: dict[str, Any]) -> dict[str, Any]:
     public = {}
     if url and meta.get('kind') in ('snippet', 'extracted_fact', 'full_text') and meta.get('status') == 'ok':
         excerpt = meta.get('excerpt') or (text if meta['kind'] != 'extracted_fact' else '')
-        public = {'content': text, 'excerpt': excerpt,
-                  'excerpt_sha256': hashlib.sha256(excerpt.encode()).hexdigest() if excerpt else None}
+        public = {key: meta[key] for key in ('start', 'end', 'chunkId', 'version') if key in meta}
+        public.update({'content': text, 'excerpt': excerpt,
+                  'excerpt_sha256': hashlib.sha256(excerpt.encode()).hexdigest() if excerpt else None})
     return {
         **public,
         'url': link(meta.get('url')),
@@ -531,6 +532,10 @@ async def control(case_id: str, request: Request):
                 r.raise_for_status()
                 result = r.json()
                 record['answer'] = result['message']
+                record['answer_status'] = result.get('status', 'legacy')
+                record['answer_reason'] = result.get('reason')
+                if record['answer_status'] not in ('legacy', 'completed'):
+                    record['failure'] = 'IncompleteAnswer'
                 record['sources'] = [evidence_summary(s) for s in result.get('sources', [])]
                 record['failed_sources'] = result.get('failedSources', [])
             finally:

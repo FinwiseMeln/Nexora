@@ -185,7 +185,7 @@ class OpenAILLM extends BaseLLM<OpenAIConfig> {
                 };
               }
             }) || [],
-          done: chunk.choices[0].finish_reason !== null,
+          done: chunk.choices[0].finish_reason != null,
           additionalInfo: {
             finishReason: chunk.choices[0].finish_reason,
           },

@@ -4,7 +4,7 @@ import { getConfiguredModelProviders } from '../config/serverRegistry';
 import { providers } from './providers';
 import { MinimalProvider, ModelList } from './types';
 import configManager from '../config';
-import { mergeModelCatalog, selectionFromModels } from './selection';
+import { LOCAL_EMBEDDING_KEY, mergeModelCatalog, selectionFromModels } from './selection';
 import type { ModelKind } from './selection';
 import { localModelDownloadStatus } from './localStatus';
 
@@ -41,7 +41,7 @@ class ModelRegistry {
     const providers: MinimalProvider[] = [];
 
     await Promise.all(
-      this.activeProviders.map(async (p) => {
+      this.activeProviders.map(async (p, index) => {
         let m: ModelList = { chat: [], embedding: [] };
 
         try {
@@ -63,13 +63,14 @@ class ModelRegistry {
           };
         }
 
-        providers.push({
+        providers[index] = {
+          unavailable: m.chat.some(model=>model.key==='error'),
           id: p.id,
           name: p.name,
           type: p.type,
           chatModels: m.chat.map(model => ({ ...model, source: p.type === 'transformers' ? 'local' as const : 'api' as const })),
           embeddingModels: m.embedding.map(model => ({ ...model, source: p.type === 'transformers' ? 'local' as const : 'api' as const, ...(p.type === 'transformers' ? { downloadStatus: localModelDownloadStatus(model.key) } : {}) })),
-        });
+        };
       }),
     );
 
@@ -92,7 +93,13 @@ class ModelRegistry {
     if (!provider) throw new Error('Invalid provider id');
 
     const model = await provider.provider.loadEmbeddingModel(modelName);
-
+    model.indexIdentity = {
+      providerId, providerType:provider.type, model:modelName,
+      ...(provider.type === 'transformers' ? {
+        pooling:'mean', normalization:'l2',
+        precision:modelName === LOCAL_EMBEDDING_KEY ? 'q8' : 'fp32',
+      } : {}),
+    };
     return model;
   }
 

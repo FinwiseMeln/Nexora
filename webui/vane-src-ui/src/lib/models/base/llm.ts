@@ -8,6 +8,7 @@ import {
 } from '../types';
 
 abstract class BaseLLM<CONFIG> {
+  readonly contextWindow?: number;
   constructor(protected config: CONFIG) {}
   abstract generateText(input: GenerateTextInput): Promise<GenerateTextOutput>;
   abstract streamText(

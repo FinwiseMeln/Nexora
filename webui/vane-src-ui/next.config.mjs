@@ -25,7 +25,7 @@ const nextConfig = {
     ],
   },
   env: {
-    NEXT_PUBLIC_VERSION: pkg.version,
+    NEXT_PUBLIC_VERSION: pkg.version + '+nexora.1',
   },
   turbopack: {
     root: process.cwd(),

@@ -406,7 +406,8 @@ function cosineSimilarity(a: number[], b: number[]): number {
   let dot = 0;
   let normA = 0;
   let normB = 0;
-  const len = Math.min(a.length, b.length);
+  if (a.length !== b.length || !a.every(Number.isFinite) || !b.every(Number.isFinite)) throw Error('Invalid embedding');
+  const len = a.length;
   for (let i = 0; i < len; i++) {
     dot += a[i] * b[i];
     normA += a[i] * a[i];
@@ -428,7 +429,8 @@ function keywordScorePage(page: PdfPage, query: string): number {
       score += term.includes(' ') ? 2.2 : 1.3;
     }
   }
-  // Reward explicit recommendation/table structure without dropping trailing pages.
+  if (!/аспирин|ацетилсалицил|антитромб|антиагрегант|aspirin|antiplatelet/i.test(query)) return score;
+  // Only apply the clinical structure bonus for related queries.
   if (/\brecommendation(?:s)?\s+(?:for|on)\s+antiplatelet|\baspirin\b/i.test(page.text)) {
     score += 3.0;
   }
@@ -486,6 +488,11 @@ export async function rankPdfPages(
       const shortlist = [...nonEmpty]
         .sort((a, b) => (kwScores.get(b.num) ?? 0) - (kwScores.get(a.num) ?? 0) || a.num - b.num)
         .slice(0, shortlistSize);
+      // Reserve four of the eight extra candidates for distributed coverage.
+      for (let i=1;i<=4;i++) {
+        const page = nonEmpty[Math.floor((nonEmpty.length-1)*i/4)];
+        if (!shortlist.includes(page)) shortlist.push(page);
+      }
 
       // Include immediate neighbors of top lexical hits so table continuations get embedded too.
       const byNum = new Map(nonEmpty.map((p) => [p.num, p]));
@@ -502,7 +509,8 @@ export async function rankPdfPages(
 
       const windowEntries: Array<{ num: number; text: string }> = [];
       for (const page of shortlist) {
-        const windows = splitPageIntoWindows(page.text, 1400, 200).slice(0, 4);
+        const all = splitPageIntoWindows(page.text,1400,200);
+        const windows = all.length <= 4 ? all : [all[0],all[1],all[Math.floor(all.length/2)],all[all.length-1]];
         for (const w of windows) {
           windowEntries.push({ num: page.num, text: w });
         }
@@ -528,7 +536,7 @@ export async function rankPdfPages(
       for (const page of shortlist) {
         const sim = embMax.get(page.num) ?? 0;
         const normKw = (kwScores.get(page.num) ?? 0) / maxKw;
-        const tableBonus = page.looksLikeTable && /\b(?:aspirin|antiplatelet|class\s+iii|iii\s*a)\b/i.test(page.text) ? 0.12 : 0;
+        const tableBonus = /аспирин|антиагрегант|aspirin|antiplatelet/i.test(query) && page.looksLikeTable && /\b(?:aspirin|antiplatelet|class\s+iii|iii\s*a)\b/i.test(page.text) ? 0.12 : 0;
         pageScores.set(page.num, 0.6 * sim + 0.4 * normKw + tableBonus);
       }
       // Keep non-shortlisted pages ranked behind shortlist so nothing is silently dropped.

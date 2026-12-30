@@ -17,6 +17,40 @@ function storage(initial = {}) {
 }
 const catalog = { chat: [{ key: 'a', name: 'A' }, { key: 'b', name: 'B' }], embedding: [{ key: 'e', name: 'E' }] };
 
+async function loadConfig(directory) {
+  const code = stripTypeScriptTypes(fs.readFileSync(path.join(root, '../config/index.ts'), 'utf8'))
+    .replace('process.env.DATA_DIR || process.cwd()', JSON.stringify(directory))
+    .replace("import { getModelProvidersUIConfigSection } from '../models/providers';",
+      "const getModelProvidersUIConfigSection = () => [{key:'transformers',name:'Local',fields:[]}];")
+    .replace("'../models/selection'", JSON.stringify(pathToFileURL(path.join(root,'selection.ts')).href))
+    .replace("'../utils/hash'", JSON.stringify(pathToFileURL(path.join(root,'../utils/hash.ts')).href));
+  return (await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'))).default;
+}
+
+test('a malformed config survives startup without being replaced by defaults', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexora-config-'));
+  t.after(() => fs.rmSync(dir, {recursive:true,force:true}));
+  const file = path.join(dir,'data','config.json');
+  fs.mkdirSync(path.dirname(file));
+  fs.writeFileSync(file,'{"version":');
+  await assert.rejects(loadConfig(dir), /config\.json/);
+  assert.equal(fs.readFileSync(file,'utf8'),'{"version":');
+});
+
+test('replacing the config leaves the previous file intact across updates', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexora-config-'));
+  t.after(() => fs.rmSync(dir, {recursive:true,force:true}));
+  fs.mkdirSync(path.join(dir,'data'));
+  const config = await loadConfig(dir);
+  // Windows may deny rename while a reader has the destination open.
+  const snapshot = path.join(dir,'previous.json');
+  fs.linkSync(config.configPath,snapshot);
+  config.markSetupComplete();
+  assert.equal(JSON.parse(fs.readFileSync(snapshot,'utf8')).setupComplete,false);
+  assert.equal(JSON.parse(fs.readFileSync(config.configPath,'utf8')).setupComplete,true);
+  assert.deepEqual(fs.readdirSync(path.join(dir,'data')),['config.json']);
+});
+
 test('catalog selection freezes legacy models, supports empty lists and isolates model kinds', async () => {
   const { selectedModels, selectionFromModels, changeModelSelection, mergeModelCatalog } = await source('selection');
   const frozen = selectionFromModels(catalog);
@@ -28,6 +62,27 @@ test('catalog selection freezes legacy models, supports empty lists and isolates
   assert.throws(() => changeModelSelection(catalog, frozen, 'invalid', ['a']));
   assert.throws(() => changeModelSelection(catalog, frozen, 'chat', ['missing']));
   assert.deepEqual(frozen.chat, ['a', 'b']);
+});
+
+test('a fresh profile asks for a chat choice when several models match', async () => {
+  const { resolveModelChoice } = await source('modelChoice');
+  const provider = {id:'one',chatModels:catalog.chat,embeddingModels:[]};
+  const saved = storage();
+  assert.deepEqual(resolveModelChoice([provider],'chat',saved),{providerId:'',key:''});
+  assert.equal(saved.getItem('chatModelKey'),null);
+  const single = {...provider,chatModels:catalog.chat.slice(0,1)};
+  assert.deepEqual(resolveModelChoice([single,{...single,id:'two'}],'chat',storage()),{providerId:'',key:''});
+  assert.deepEqual(resolveModelChoice([single],'chat',storage()),{providerId:'one',key:'a'});
+});
+
+test('an unavailable provider keeps its saved selection until recovery', async () => {
+  const { resolveModelChoice } = await source('modelChoice');
+  const saved = storage({chatModelProviderId:'one',chatModelKey:'a'});
+  const other = {id:'two',chatModels:catalog.chat,embeddingModels:[]};
+  const pending = {id:'one',unavailable:true,chatModels:[],embeddingModels:[]};
+  assert.deepEqual(resolveModelChoice([pending,other],'chat',saved),{providerId:'',key:''});
+  assert.equal(saved.getItem('chatModelSelectionRequired'),null);
+  assert.deepEqual(resolveModelChoice([{...other,id:'one'},other],'chat',saved),{providerId:'one',key:'a'});
 });
 
 test('MiniLM defaults by provider type and key; deletion requires explicit replacement after reload', async () => {

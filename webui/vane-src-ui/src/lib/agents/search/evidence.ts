@@ -1,6 +1,6 @@
 import type { Chunk } from '@/lib/types';
 
-export type EvidenceKind = 'snippet' | 'full_text' | 'extracted_fact';
+export type EvidenceKind = 'snippet' | 'full_text' | 'extracted_fact' | 'upload';
 
 export type EvidenceStatus = 'ok';
 
@@ -13,7 +13,13 @@ export type FailedSourceStatus =
   | 'likely_scan'
   | 'parse_error'
   | 'aborted'
-  | 'queue_full';
+  | 'queue_full'
+  | 'no_match'
+  | 'rejected_quote'
+  | 'extract_error'
+  | 'index_error'
+  | 'search_error'
+  | 'embedding_error';
 
 export interface EvidenceItem {
   id: number;
@@ -25,6 +31,7 @@ export interface EvidenceItem {
   status: EvidenceStatus;
   content: string;
   catalogDate?: string;
+  location?: {chunkId:string; version:string; start:number; end:number};
 }
 
 export interface FailedSource {
@@ -43,6 +50,8 @@ export interface EvidenceBundle {
 export function isUsableChunk(chunk: Chunk): boolean {
   const status = chunk.metadata?.status;
   if (status && status !== 'ok') return false;
+  if (chunk.metadata?.kind === 'extracted_fact' &&
+      (typeof chunk.metadata.excerpt !== 'string' || !chunk.metadata.excerpt.trim())) return false;
   const content = (chunk.content ?? '').trim();
   if (!content) return false;
   return true;
@@ -60,7 +69,7 @@ function evidenceDedupeKey(url: string, page?: number): string {
 }
 
 function normalizeKind(raw: unknown): EvidenceKind {
-  if (raw === 'full_text' || raw === 'extracted_fact' || raw === 'snippet') {
+  if (raw === 'upload' || raw === 'full_text' || raw === 'extracted_fact' || raw === 'snippet') {
     return raw;
   }
   return 'snippet';
@@ -95,12 +104,14 @@ export function buildEvidenceBundle(
   const readDocuments = new Set<string>();
   for (const chunk of chunks) {
     if (!isUsableChunk(chunk)) {
-      if (chunk.metadata?.url && chunk.metadata?.status && chunk.metadata.status !== 'ok') {
+      const failure = chunk.metadata?.status && chunk.metadata.status !== 'ok'
+        ? chunk.metadata.status : chunk.metadata?.kind === 'extracted_fact' ? 'rejected_quote' : undefined;
+      if (chunk.metadata?.url && failure) {
         const url = String(chunk.metadata.url);
         if (!failedMap.has(documentKey(url))) {
           failedMap.set(documentKey(url), {
             url,
-            status: chunk.metadata.status as FailedSourceStatus,
+            status: failure as FailedSourceStatus,
             http: typeof chunk.metadata.httpStatus === 'number' ? chunk.metadata.httpStatus : undefined,
             error: typeof chunk.metadata.error === 'string' ? chunk.metadata.error : undefined,
           });
@@ -110,16 +121,26 @@ export function buildEvidenceBundle(
       readDocuments.add(documentKey(String(chunk.metadata.url)));
     }
   }
-  for (const key of readDocuments) failedMap.delete(key);
+  for (const key of readDocuments) {
+    if (failedMap.get(key)?.status !== 'index_error') failedMap.delete(key);
+  }
 
-  for (const chunk of chunks) {
-    if (!isUsableChunk(chunk)) continue;
+  for (const input of chunks) {
+    if (!isUsableChunk(input)) continue;
+    const {kind:rawKind,excerpt:literal,header} = input.metadata;
+    // A model-supplied paraphrase must not re-enter through a legacy action.
+    // Table headers have already been read from the same source as the row.
+    const chunk = rawKind === 'extracted_fact' && typeof literal === 'string' && literal.trim()
+      ? {...input,content:header && input.content === header+'\n'+literal ? input.content : literal}
+      : input;
     const url = String(chunk.metadata?.url ?? '');
     const page = typeof chunk.metadata?.page === 'number' ? chunk.metadata.page : undefined;
     const title = String(chunk.metadata?.title ?? '');
     const kind = normalizeKind(chunk.metadata?.kind);
     if (kind === 'snippet' && (failedMap.has(documentKey(url)) || readDocuments.has(documentKey(url)))) continue;
-    const key = evidenceDedupeKey(url, page);
+    const key = chunk.metadata?.chunkId
+      ? JSON.stringify([url, page, chunk.metadata.chunkId, chunk.metadata.start, chunk.metadata.end])
+      : evidenceDedupeKey(url, page);
 
     if (key && indexByKey.has(key)) {
       const existingIdx = indexByKey.get(key)!;
@@ -135,7 +156,7 @@ export function buildEvidenceBundle(
         }
       }
       // Prefer stronger provenance when merging same URL (+ page).
-      const rank: Record<EvidenceKind, number> = { snippet: 1, full_text: 2, extracted_fact: 3 };
+      const rank: Record<EvidenceKind, number> = { snippet: 1, full_text: 2, extracted_fact: 3, upload: 3 };
       if (rank[kind] > rank[existingEv.kind]) {
         existingEv.kind = kind;
         existingChunk.metadata.kind = kind;
@@ -146,7 +167,7 @@ export function buildEvidenceBundle(
     const id = evidence.length + 1;
     const excerpt =
       typeof chunk.metadata?.excerpt === 'string' && chunk.metadata.excerpt.trim()
-        ? chunk.metadata.excerpt.trim()
+        ? chunk.metadata.excerpt
         : makeExcerpt(chunk.content);
 
     const item: EvidenceItem = {
@@ -158,6 +179,10 @@ export function buildEvidenceBundle(
       excerpt,
       status: 'ok',
       content: chunk.content,
+      ...(chunk.metadata?.chunkId ? {location:{
+        chunkId:chunk.metadata.chunkId, version:chunk.metadata.version,
+        start:chunk.metadata.start, end:chunk.metadata.end,
+      }} : {}),
       ...(chunk.metadata?.doi && chunk.metadata?.publicationDate && /^https:\/\/(?:www\.)?guidelinecentral\.com\/guideline\/\d+\/?$/.test(url)
         ? {catalogDate: String(chunk.metadata.publicationDate)} : {}),
     };
@@ -236,7 +261,7 @@ export function formatEvidenceForWriter(bundle: EvidenceBundle): string {
     })
     .join('\n');
 
-  return `${verifiedXml}\n<failed_sources note="Unreadable or failed sources. DO NOT CITE these URLs. A failed read does NOT prove a fact or recommendation is absent.">\n${failedXml}\n</failed_sources>`;
+  return `${verifiedXml}\n<failed_sources note="Unreadable or failed sources. DO NOT CITE these diagnostics. no_match means no relevant passage was selected, rejected_quote means the quotation could not be verified, extract_error means extraction failed. Never cite diagnostics or infer absence.">\n${failedXml}\n</failed_sources>`;
 }
 
 export const STRICT_EXTRACTOR_PROMPT = `

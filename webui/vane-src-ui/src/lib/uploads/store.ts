@@ -1,121 +1,109 @@
-import BaseEmbedding from "../models/base/embedding";
-import UploadManager from "./manager";
-import computeSimilarity from "../utils/computeSimilarity";
-import { Chunk } from "../types";
-import { hashObj } from '../utils/hash';
+import type BaseEmbedding from '../models/base/embedding';
+import type { Chunk } from '../types';
+import type { FailedSource } from '../agents/search/evidence';
+import UploadManager from './manager';
+import computeSimilarity from '../utils/computeSimilarity';
+import { profile, validIndex, validVector } from './indexFormat';
 
-type UploadStoreParams = {
-    embeddingModel: BaseEmbedding<any>;
-    fileIds: string[];
-}
+type RecordEntry = {
+  chunk: Chunk;
+  vector?: number[];
+  order: number;
+  score: number;
+};
 
-type StoreRecord = {
-    embedding: number[];
-    content: string;
-    fileId: string;
-    metadata: Record<string, any>
+function lexicalScore(query:string, content:string) {
+  const terms = new Set(query.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
+  const words = new Set(content.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
+  return [...terms].filter(term=>words.has(term)).length / Math.max(1,terms.size);
 }
 
 class UploadStore {
-    embeddingModel: BaseEmbedding<any>;
-    fileIds: string[];
-    records: StoreRecord[] = [];
+  readonly failedSources: FailedSource[] = [];
+  private records: RecordEntry[] = [];
+  private embeddingModel: BaseEmbedding<any>;
 
-    constructor(private params: UploadStoreParams) {
-        this.embeddingModel = params.embeddingModel;
-        this.fileIds = params.fileIds;
-        this.initializeStore()
+  constructor({embeddingModel,fileIds}:{embeddingModel:BaseEmbedding<any>;fileIds:string[]}) {
+    this.embeddingModel = embeddingModel;
+    const identity = embeddingModel.indexIdentity;
+    for (const fileId of new Set(fileIds)) {
+      const url = 'file_id://' + fileId;
+      try {
+        const file = UploadManager.getFile(fileId);
+        if (!file) throw Error('Attachment not found');
+        const chunks = UploadManager.getFileChunks(fileId);
+        const manifest = chunks[0]?.manifest;
+        const valid = validIndex(chunks,manifest);
+        const compatible = valid && identity &&
+          JSON.stringify(manifest.profile) === JSON.stringify(profile(identity));
+        const version = manifest?.version ?? 'legacy';
+        if (manifest && !valid) this.failedSources.push({url,status:'index_error'});
+        chunks.forEach((part,index)=>{
+          const {content,page,start,end} = part;
+          const chunkId = [fileId,version,page,valid ? start : index].join(':');
+          this.records.push({
+            order:this.records.length,score:0,vector:compatible ? part.embedding : undefined,
+            chunk:{content,metadata:{
+              title:file.name,fileName:file.name,fileId,url,page,start,end,chunkId,version,
+              kind:'upload',status:'ok',excerpt:content,
+              retrieval:compatible ? 'vector' : 'lexical',
+              ...(!compatible && {fallback:!manifest ? 'legacy' : valid ? 'model_changed' : 'invalid_index'}),
+            }},
+          });
+        });
+      } catch {
+        this.failedSources.push({url,status:'index_error'});
+      }
+    }
+  }
+
+  async query(queries:string[],topK:number):Promise<Chunk[]> {
+    const unique = [...new Set(queries.map(q=>q.trim()).filter(Boolean))];
+    if (!unique.length || topK<=0) return [];
+    let vectors:number[][] = [];
+    if (this.records.some(row=>row.vector)) {
+      try {
+        vectors = await this.embeddingModel.embedText(unique);
+      } catch {
+        this.failedSources.push({url:'tool:uploads_search',status:'embedding_error'});
+      }
+    }
+    for (const record of this.records) {
+      record.score = 0;
+      const dimension = record.vector?.length;
+      if (dimension && (vectors.length !== unique.length || !vectors.every(v=>validVector(v,dimension)))) {
+        record.vector = undefined;
+        record.chunk.metadata.retrieval = 'lexical';
+        record.chunk.metadata.fallback = 'invalid_query_vector';
+      }
     }
 
-    initializeStore() {
-        this.fileIds.forEach((fileId) => {
-            const file = UploadManager.getFile(fileId)
+    // Rank within each query before taking top-k. Each file position has one
+    // accumulator, regardless of how often or with which score it was retrieved.
+    unique.forEach((query,i)=>{
+      const ranks = this.records.map(row=>({row,score:row.vector
+        ? computeSimilarity(vectors[i],row.vector) : lexicalScore(query,row.chunk.content)}))
+        .filter(hit=>hit.row.vector || hit.score>0)
+        .sort((a,b)=>b.score-a.score || a.row.order-b.row.order);
+      ranks.forEach(({row},rank)=>{row.score += 1/(61+rank);});
+    });
+    return this.records.filter(row=>row.score>0)
+      .sort((a,b)=>b.score-a.score || a.order-b.order)
+      .slice(0,topK).map(row=>row.chunk);
+  }
 
-            if (!file) {
-                throw new Error(`File with ID ${fileId} not found`);
-            }
-
-            const chunks = UploadManager.getFileChunks(fileId);
-
-            this.records.push(...chunks.map((chunk) => ({
-                embedding: chunk.embedding,
-                content: chunk.content,
-                fileId: fileId,
-                metadata: {
-                    fileName: file.name,
-                    title: file.name,
-                    url: `file_id://${file.id}`,
-                }
-            })))
-        })
-    }
-
-    async query(queries: string[], topK: number): Promise<Chunk[]> {
-        const queryEmbeddings = await this.embeddingModel.embedText(queries)
-
-        const results: { chunk: Chunk; score: number; }[][] = [];
-        const hashResults: string[][] = []
-
-        await Promise.all(queryEmbeddings.map(async (query) => {
-            const similarities = this.records.map((record, idx) => {
-                return {
-                    chunk: {
-                        content: record.content,
-                        metadata: {
-                            ...record.metadata,
-                            fileId: record.fileId,
-                        }
-                    },
-                    score: computeSimilarity(query, record.embedding)
-                } as { chunk: Chunk; score: number; };
-            }).sort((a, b) => b.score - a.score)
-
-            results.push(similarities)
-            hashResults.push(similarities.map(s => hashObj(s)))
-        }))
-
-        const chunkMap: Map<string, Chunk> = new Map();
-        const scoreMap: Map<string, number> = new Map();
-        const k = 60;
-
-        for (let i = 0; i < results.length; i++) {
-            for (let j = 0; j < results[i].length; j++) {
-                const chunkHash = hashResults[i][j]
-
-                chunkMap.set(chunkHash, results[i][j].chunk);
-                scoreMap.set(chunkHash, (scoreMap.get(chunkHash) || 0) + results[i][j].score / (j + 1 + k));
-            }
-        }
-
-        const finalResults = Array.from(scoreMap.entries())
-            .sort((a, b) => b[1] - a[1])
-            .map(([chunkHash, _score]) => {
-                return chunkMap.get(chunkHash)!;
-            })
-
-        return finalResults.slice(0, topK);
-    }
-
-    static getFileData(fileIds: string[]): { fileName: string; initialContent: string }[] {
-        const filesData: { fileName: string; initialContent: string }[] = [];
-
-        fileIds.forEach((fileId) => {
-            const file = UploadManager.getFile(fileId)
-
-            if (!file) {
-                throw new Error(`File with ID ${fileId} not found`);
-            }
-
-            const chunks = UploadManager.getFileChunks(fileId);
-
-            filesData.push({
-                fileName: file.name,
-                initialContent: chunks.slice(0, 3).map(c => c.content).join('\n---\n'),
-            })
-        })
-
-        return filesData
-    }
+  static getFileData(fileIds:string[]) {
+    return fileIds.flatMap(id=>{
+      try {
+        const file = UploadManager.getFile(id);
+        if (!file) return [];
+        const chunks = UploadManager.getFileChunks(id);
+        return [{fileName:file.name,initialContent:chunks.slice(0,3).map(c=>c.content).join('\n---\n')}];
+      } catch {
+        return [];
+      }
+    });
+  }
 }
 
-export default UploadStore
+export default UploadStore;

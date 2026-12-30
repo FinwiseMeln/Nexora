@@ -9,6 +9,7 @@ import {
 import { BookOpen, ChevronDown, ChevronUp, FileText, X } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { Chunk } from '@/lib/types';
+import { citationHref, usedReferences } from '@/lib/formatCitations';
 
 function getDomainLabel(url: string): string {
   if (!url) return 'Источник';
@@ -26,14 +27,14 @@ function getSafeHref(url: string): string | undefined {
   return undefined;
 }
 
-const SourceCard = ({ source, index }: { source: Chunk; index: number }) => {
+const SourceCard = ({ source, index, used }: { source: Chunk; index: number; used:boolean }) => {
   const url = source.metadata?.url || '';
   const isFile = url.startsWith('file_id://');
   const domain = isFile
     ? source.metadata?.fileName || 'Прикреплённый файл'
     : getDomainLabel(url);
   const title = source.metadata?.title || domain;
-  const href = getSafeHref(url);
+  const href = getSafeHref(citationHref(source));
 
   const inner = (
     <>
@@ -49,14 +50,28 @@ const SourceCard = ({ source, index }: { source: Chunk; index: number }) => {
         </span>
       </div>
       <p className="text-[12px] leading-[17px] font-medium text-vane-on-surface group-hover:text-vane-primary transition-colors duration-state-change line-clamp-2 min-w-0 break-words">
-        {title}
+        {title}{source.metadata.page ? ' · с. '+source.metadata.page : ''}
       </p>
+      <span className="text-[11px] text-vane-on-surface-muted">
+        {used ? 'В ответе' : 'Найдено'} · {isFile ? 'Вложение' : source.metadata.kind === 'snippet' ? 'Сниппет' : 'Документ'}
+      </span>
+      {!isFile && source.metadata.excerpt && (
+        <p className="text-xs line-clamp-3 break-words">{source.metadata.excerpt}</p>
+      )}
     </>
   );
 
   const cardClasses =
     'group h-full rounded-2xl bg-vane-surface-container-lowest border border-vane-outline-variant hover:border-vane-secondary hover:bg-vane-surface-container-low p-3 flex flex-col justify-between gap-1.5 transition-colors duration-state-change min-w-0 text-left';
 
+  if (isFile) {
+    return (
+      <details className={cardClasses}>
+        <summary className="cursor-pointer">{inner}</summary>
+        <p className="mt-2 whitespace-pre-wrap text-xs break-words">{source.metadata.excerpt || source.content}</p>
+      </details>
+    );
+  }
   if (!href) {
     return (
       <div className={cardClasses} title={title}>
@@ -80,11 +95,14 @@ const SourceCard = ({ source, index }: { source: Chunk; index: number }) => {
 
 const MessageSources = ({
   sources,
+  answer,
   compact = false,
 }: {
   sources: Chunk[];
+  answer: string;
   compact?: boolean;
 }) => {
+  const used = usedReferences(answer);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [expandedCompact, setExpandedCompact] = useState(false);
 
@@ -149,7 +167,7 @@ const MessageSources = ({
               <SourceCard
                 key={`${source.metadata?.url || 'src'}-${i}`}
                 source={source}
-                index={i}
+                index={i} used={used.has(i+1)}
               />
             ))}
 
@@ -202,7 +220,7 @@ const MessageSources = ({
                       <SourceCard
                         key={`modal-${source.metadata?.url || 'src'}-${i}`}
                         source={source}
-                        index={i}
+                        index={i} used={used.has(i+1)}
                       />
                     ))}
                   </div>

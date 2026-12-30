@@ -54,11 +54,11 @@ test('different pages of the same URL stay separate evidence entries', () => {
     },
     {
       content: 'Page 82 older adults >70',
-      metadata: { url: 'https://eas-society.org/2021.pdf', title: 'ESC 2021', page: 82, kind: 'extracted_fact', status: 'ok' },
+      metadata: { url: 'https://eas-society.org/2021.pdf', title: 'ESC 2021', page: 82, kind: 'extracted_fact', status: 'ok', excerpt: 'Page 82 older adults >70' },
     },
     {
       content: 'Extra detail from page 65',
-      metadata: { url: 'https://eas-society.org/2021.pdf', title: 'ESC 2021', page: 65, kind: 'extracted_fact', status: 'ok' },
+      metadata: { url: 'https://eas-society.org/2021.pdf', title: 'ESC 2021', page: 65, kind: 'extracted_fact', status: 'ok', excerpt: 'Extra detail from page 65' },
     },
   ]);
 

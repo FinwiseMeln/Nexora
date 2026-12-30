@@ -80,11 +80,23 @@ interface EmbeddingModelProvider {
   providerId: string;
 }
 
+function historyBefore(messages:Message[], before?:string): [string,string][] {
+  const history:[string,string][] = [];
+  for (const msg of messages) {
+    if (msg.messageId === before) break;
+    if (msg.status !== 'completed' || msg.responseBlocks.some(b=>b.id.startsWith('stopped-'))) continue;
+    const answer = msg.responseBlocks.flatMap(block=>block.type==='text' ? [block.data] : []).join('\n');
+    if (answer.trim()) history.push(['human',msg.query],['assistant',answer]);
+  }
+  return history;
+}
+
 const checkConfig = async (
   setChatModelProvider: (provider: ChatModelProvider) => void,
   setEmbeddingModelProvider: (provider: EmbeddingModelProvider) => void,
   setIsConfigReady: (ready: boolean) => void,
   setHasError: (hasError: boolean) => void,
+  isCurrent: () => boolean,
   knownProviders?: MinimalProvider[],
 ) => {
   try {
@@ -93,6 +105,7 @@ const checkConfig = async (
       if (!response.ok) throw new Error('Не удалось получить список моделей');
       return (await response.json()).providers as MinimalProvider[];
     })();
+    if (!isCurrent()) return;
     const chat = resolveModelChoice(providers, 'chat', localStorage);
     const embedding = resolveModelChoice(providers, 'embedding', localStorage);
     setChatModelProvider(chat);
@@ -101,6 +114,7 @@ const checkConfig = async (
     setIsConfigReady(ready);
     setHasError(!ready);
   } catch (err: any) {
+    if (!isCurrent()) return;
     console.error('An error occurred while checking the configuration:', err);
     toast.error(err.message);
     setIsConfigReady(false);
@@ -117,6 +131,7 @@ const loadMessages = async (
   setNotFound: (notFound: boolean) => void,
   setFiles: (files: File[]) => void,
   setFileIds: (fileIds: string[]) => void,
+  setOptimizationMode: (mode: string) => void,
 ) => {
   const res = await fetch(`/api/chats/${chatId}`, {
     method: 'GET',
@@ -137,21 +152,7 @@ const loadMessages = async (
 
   setMessages(messages);
 
-  const history: [string, string][] = [];
-  messages.forEach((msg) => {
-    history.push(['human', msg.query]);
-
-    const textBlocks = msg.responseBlocks
-      .filter(
-        (block): block is Block & { type: 'text' } => block.type === 'text',
-      )
-      .map((block) => block.data)
-      .join('\n');
-
-    if (textBlocks) {
-      history.push(['assistant', textBlocks]);
-    }
-  });
+  const history = historyBefore(messages);
 
   console.debug(new Date(), 'app:messages_loaded');
 
@@ -159,7 +160,9 @@ const loadMessages = async (
     document.title = messages[0].query;
   }
 
-  const files = data.chat.files.map((file: any) => {
+  const snapshot = messages.at(-1)?.responseBlocks.find(block => block.type === 'request')?.data;
+  if (snapshot) setOptimizationMode(snapshot.mode);
+  const files = (snapshot?.files ?? data.chat.files).map((file: any) => {
     return {
       fileName: file.name,
       fileExtension: file.name.split('.').pop(),
@@ -171,7 +174,7 @@ const loadMessages = async (
   setFileIds(files.map((file: File) => file.fileId));
 
   chatHistory.current = history;
-  setSources(data.chat.sources);
+  setSources(snapshot?.sources ?? data.chat.sources);
   setIsMessagesLoaded(true);
 };
 
@@ -380,8 +383,11 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
   };
 
   useEffect(() => {
+    let revision = 0;
     const update = (event?: Event) => {
+      const current = ++revision;
       checkConfig(setChatModelProvider, setEmbeddingModelProvider, setIsConfigReady, setHasError,
+        () => current === revision,
         event?.type === MODELS_CHANGED ? (event as CustomEvent<MinimalProvider[]>).detail : undefined);
     };
     update();
@@ -389,6 +395,7 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
     window.addEventListener(MODEL_CHOICE_CHANGED, update);
     window.addEventListener('storage', update);
     return () => {
+      revision++;
       window.removeEventListener(MODELS_CHANGED, update);
       window.removeEventListener(MODEL_CHOICE_CHANGED, update);
       window.removeEventListener('storage', update);
@@ -430,6 +437,7 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
         setNotFound,
         setFiles,
         setFileIds,
+        setOptimizationMode,
       );
     } else if (!chatId) {
       setNewChatCreated(true);
@@ -458,10 +466,6 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
     const index = messages.findIndex((msg) => msg.messageId === messageId);
 
     if (index === -1) return;
-
-    setMessages((prev) => prev.slice(0, index));
-
-    chatHistory.current = chatHistory.current.slice(0, index * 2);
 
     const messageToRewrite = messages[index];
     sendMessage(messageToRewrite.query, messageToRewrite.messageId, true);
@@ -571,29 +575,24 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
           (msg) => msg.messageId === messageId,
         );
 
-        const newHistory: [string, string][] = [
-          ...chatHistory.current,
-          ['human', message.query],
-          [
-            'assistant',
-            currentMsg?.responseBlocks.find((b) => b.type === 'text')?.data ||
-              '',
-          ],
-        ];
-
+        const status:Message['status'] = data.status === 'stopped' || data.status === 'partial'
+          ? data.status : 'completed';
+        const newHistory = historyBefore(messagesRef.current,messageId);
+        const answer = data.message ?? currentMsg?.responseBlocks.find(b=>b.type==='text')?.data;
+        if (status === 'completed' && answer) newHistory.push(['human',message.query],['assistant',answer]);
         chatHistory.current = newHistory;
 
         setMessages((prev) =>
           prev.map((msg) =>
             msg.messageId === messageId
-              ? { ...msg, status: 'completed' as const }
+              ? { ...msg, status }
               : msg,
           ),
         );
 
         setLoading(false);
 
-        if (currentMsg?.responseBlocks.some((b) => b.id.startsWith('stopped-'))) {
+        if (status !== 'completed' || currentMsg?.responseBlocks.some((b) => b.id.startsWith('stopped-'))) {
           return;
         }
 
@@ -671,6 +670,21 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
         'В этом подключении нет embeddings. Выберите Settings → Models → Select Embedding Model → Transformers. Без этого смысловой отбор может не работать.',
       );
     }
+    const turn = rewrite ? messages.find(msg=>msg.messageId === messageId) : undefined;
+    const snapshot = turn?.responseBlocks.find(block=>block.type==='request')?.data;
+    const selectedIds = snapshot ? snapshot.files.map(file=>file.fileId) : fileIds;
+    if (turn) {
+      chatHistory.current = historyBefore(messages,turn.messageId);
+      setMessages(messages.slice(0,messages.indexOf(turn)));
+      if (snapshot) {
+        setSources(snapshot.sources);
+        setOptimizationMode(snapshot.mode);
+        setFileIds(selectedIds);
+        setFiles(snapshot.files.map(({fileId,name})=>({
+          fileId,fileName:name,fileExtension:name.split('.').pop() || '',
+        })));
+      }
+    }
     setLoading(true);
     setResearchEnded(false);
     setMessageAppeared(false);
@@ -679,7 +693,7 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
       window.history.replaceState(null, '', `/c/${chatId}`);
     }
 
-    messageId = messageId ?? crypto.randomBytes(7).toString('hex');
+    messageId = messageId ?? String(crypto.randomBytes(7).toString('hex'));
     handledMessageEndRef.current.delete(messageId);
     const backendId = crypto.randomBytes(20).toString('hex');
 
@@ -695,7 +709,6 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
 
     setMessages((prevMessages) => [...prevMessages, newMessage]);
 
-    const messageIndex = messages.findIndex((m) => m.messageId === messageId);
 
     const request = fetch('/api/chat', {
       method: 'POST',
@@ -710,15 +723,10 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
           content: message,
         },
         chatId: chatId!,
-        files: fileIds,
-        sources: sources,
-        optimizationMode: optimizationMode,
-        history: rewrite
-          ? chatHistory.current.slice(
-              0,
-              messageIndex === -1 ? undefined : messageIndex,
-            )
-          : chatHistory.current,
+        files: selectedIds,
+        sources: snapshot?.sources ?? sources,
+        optimizationMode: snapshot?.mode ?? optimizationMode,
+        history: chatHistory.current,
         chatModel: {
           key: chatModelProvider.key,
           providerId: chatModelProvider.providerId,

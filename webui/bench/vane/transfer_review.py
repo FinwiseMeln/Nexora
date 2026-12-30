@@ -9,7 +9,7 @@ import secrets
 
 HERE = Path(__file__).resolve().parent
 LAB = HERE.parents[1] / 'private' / 'vane-lab'
-REVIEW = LAB / 'review-51m'
+REVIEW = LAB / 'review-51m-v2'
 PREFIX = 'stage51-stability-m-diagnostic2-'
 POINTS = {'space-voyager': 2, 'science-ligo': 4, 'tech-thunderbolt': 4, 'law-ai-act': 3,
           'ai-transformer': 4, 'software-python': 3, 'history-un': 3, 'fact-light': 1,
@@ -17,11 +17,44 @@ POINTS = {'space-voyager': 2, 'science-ligo': 4, 'tech-thunderbolt': 4, 'law-ai-
           'standards-http': 3}
 
 
-def blind(row):
-    return dict(case=row['case'], question=row['input']['query'], answer=row.get('answer') or '',
-                sources=[dict(n=i, url=s.get('url') or '', title=s.get('title') or '',
-                              page=s.get('page'), text=s.get('excerpt') or s.get('legacy_context') or '')
-                         for i, s in enumerate(row.get('sources', []), 1)])
+def verify_excerpt(source, original):
+    """Offsets in extracted pages use JavaScript UTF-16 code units."""
+    start, end = source['start'], source['end']
+    encoded = original.encode('utf-16-le')
+    matches = (source['origin'] in ('quotation', 'full_text') and source['status'] == 'ok'
+               and type(start) is int and type(end) is int and 0 <= start < end <= len(encoded) // 2
+               and encoded[2*start:2*end] == source['text'].encode('utf-16-le'))
+    return dict(source, verified=matches)
+
+
+def blind(row, originals=None):
+    sources = []
+    for i, source in enumerate(row.get('sources', []), 1):
+        excerpt = source.get('excerpt')
+        origin = {'snippet': 'snippet', 'extracted_fact': 'quotation',
+                  'full_text': 'full_text'}.get(source.get('kind'), 'unknown') if excerpt else 'unknown'
+        item = dict(n=i, url=source.get('url') or '', title=source.get('title') or '',
+                    page=source.get('page'), text=excerpt or source.get('legacy_context') or '',
+                    origin=origin, verified=False, status=source.get('status'),
+                    start=source.get('start'), end=source.get('end'), version=source.get('version'),
+                    chunk_id=source.get('chunkId'))
+        key = (item['url'], item['version'], item['page'])
+        if originals and item['version'] and key in originals:
+            item = verify_excerpt(item, originals[key])
+        sources.append(item)
+    return dict(case=row['case'], question=row['input']['query'], answer=row.get('answer') or '', sources=sources)
+
+
+def validate_support(packet, score):
+    checked = {s['n'] for s in packet['sources'] if s['verified']}
+    citations = score.get('citations', [])
+    if len(citations) != len(score['support']):
+        raise ValueError('Supply a citation list for every assessed fact')
+    for supported, refs in zip(score['support'], citations):
+        if not isinstance(refs, list) or any(type(n) is not int for n in refs):
+            raise ValueError('Invalid citation list')
+        if supported == '1' and (not refs or not set(refs) <= checked):
+            raise ValueError('Documentary support requires checked original passages')
 
 
 def validate(score, n):
@@ -53,6 +86,14 @@ def prepare():
             f.write(secrets.token_bytes(32))
     key = salt.read_bytes()
     index = {}
+    originals = {}
+    # Use only independently supplied, versioned snapshots. No live lookup.
+    for path in (REVIEW / 'originals').glob('*.json'):
+        snapshot = json.loads(path.read_bytes())
+        page_key = (snapshot['url'], snapshot['version'], snapshot.get('page'))
+        if page_key in originals:
+            raise ValueError('Duplicate original page')
+        originals[page_key] = snapshot['text']
     for marker in LAB.glob(PREFIX + '*/*.outcome'):
         raw = marker.with_suffix('.json').read_bytes()
         row = json.loads(raw)
@@ -61,7 +102,7 @@ def prepare():
         opaque = hashlib.sha256(key + marker.stem.encode()).hexdigest()[:12]
         folder = REVIEW / 'blind' / row['case']
         folder.mkdir(exist_ok=True)
-        persist(folder / (opaque + '.json'), blind(row))
+        persist(folder / (opaque + '.json'), blind(row, originals))
         if opaque in index:
             raise ValueError('Duplicate packet')
         index[opaque] = (row, json.loads(marker.read_bytes()), hashlib.sha256(raw).hexdigest())
@@ -75,9 +116,11 @@ def export(index, dest):
         case = r['case']
         score = json.loads((REVIEW / 'scores' / (opaque + '.json')).read_bytes())
         validate(score, POINTS[case])
+        packet = json.loads((REVIEW / 'blind' / case / (opaque + '.json')).read_bytes())
+        validate_support(packet, score)
         queries = [q['query'] for q in r['searches']]
         latin = sum(bool(re.search('[a-zA-Z]', q)) and not re.search('[а-яёА-ЯЁ]', q) for q in queries)
-        rows.append(dict(case=case, mode=r['mode'], variant='A' if r['build']=='a-original' else 'M',
+        rows.append(dict(protocol='v2', case=case, mode=r['mode'], variant='A' if r['build']=='a-original' else 'M',
                          status=outcome['result'], seconds=r['seconds'], peak_mib=round(r['peak_bytes']/2**20, 2),
                          calls=len(r['calls']), usage=r['calls_with_usage'], searches=len(queries), latin=latin,
                          sources=len(r.get('sources', [])), answer_chars=len(r.get('answer') or ''),

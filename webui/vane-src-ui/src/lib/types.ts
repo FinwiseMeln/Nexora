@@ -45,6 +45,7 @@ export type TextBlock = {
 export type SourceBlock = {
   id: string;
   type: 'source';
+  failedSources?: import('./agents/search/evidence').FailedSource[];
   data: Chunk[];
 };
 
@@ -115,7 +116,18 @@ export type ResearchBlock = {
   };
 };
 
+export type RequestBlock = {
+  id: string;
+  type: 'request';
+  data: {
+    mode: 'speed' | 'balanced' | 'quality';
+    sources: string[];
+    files: {fileId:string;name:string}[];
+  };
+};
+
 export type Block =
+  | RequestBlock
   | TextBlock
   | SourceBlock
   | SuggestionBlock

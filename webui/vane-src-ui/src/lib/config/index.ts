@@ -1,6 +1,6 @@
 import path from 'node:path';
 import fs from 'fs';
-import { Config, ConfigModelProvider, UIConfigSections } from './types';
+import type { Config, ConfigModelProvider, UIConfigSections } from './types';
 import { hashObj } from '../utils/hash';
 import { getModelProvidersUIConfigSection } from '../models/providers';
 import { changeModelSelection, mergeModelCatalog, selectionFromModels, LOCAL_EMBEDDING_KEY, isLocalEmbeddingModel, sanitizeEmbeddingCatalog } from '../models/selection';
@@ -129,44 +129,32 @@ class ConfigManager {
   }
 
   private saveConfig() {
-    fs.writeFileSync(
-      this.configPath,
-      JSON.stringify(this.currentConfig, null, 2),
-    );
+    // Next build workers and server routes may read the file during a save.
+    const temp = this.configPath + '.' + crypto.randomUUID() + '.tmp';
+    try {
+      fs.writeFileSync(temp, JSON.stringify(this.currentConfig, null, 2), {
+        flag: 'wx', mode: 0o600, flush: true,
+      });
+      fs.renameSync(temp, this.configPath);
+    } finally {
+      fs.rmSync(temp, { force: true });
+    }
   }
 
   private initializeConfig() {
-    const exists = fs.existsSync(this.configPath);
-    if (!exists) {
-      fs.writeFileSync(
-        this.configPath,
-        JSON.stringify(this.currentConfig, null, 2),
-      );
-    } else {
-      try {
-        this.currentConfig = JSON.parse(
-          fs.readFileSync(this.configPath, 'utf-8'),
-        );
-      } catch (err) {
-        if (err instanceof SyntaxError) {
-          console.error(
-            `Error parsing config file at ${this.configPath}:`,
-            err,
-          );
-          console.log(
-            'Loading default config and overwriting the existing file.',
-          );
-          fs.writeFileSync(
-            this.configPath,
-            JSON.stringify(this.currentConfig, null, 2),
-          );
-          return;
-        } else {
-          console.log('Unknown error reading config file:', err);
-        }
-      }
-
-      this.currentConfig = this.migrateConfig(this.currentConfig);
+    let raw: string;
+    try {
+      raw = fs.readFileSync(this.configPath, 'utf8');
+    } catch (err) {
+      // Only the first launch should create a new config in initializeFromEnv.
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
+      throw err;
+    }
+    try {
+      this.currentConfig = this.migrateConfig(JSON.parse(raw));
+    } catch {
+      // Parse errors may contain credentials. Leave the original intact.
+      throw new Error('Invalid config.json. Restore a valid configuration before starting Vane.');
     }
   }
 

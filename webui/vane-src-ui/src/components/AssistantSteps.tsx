@@ -65,7 +65,7 @@ const AssistantSteps = ({
   isStopped = false,
 }: {
   block: ResearchBlock;
-  status: 'answering' | 'completed' | 'error';
+  status: 'answering' | 'completed' | 'partial' | 'stopped' | 'error';
   isLast: boolean;
   compact?: boolean;
   isStopped?: boolean;

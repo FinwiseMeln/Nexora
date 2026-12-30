@@ -91,20 +91,17 @@ class ActionRegistry {
       signal?: AbortSignal;
     },
   ): Promise<ActionOutput[]> {
-    const results: ActionOutput[] = [];
-
-    await Promise.all(
-      actions.map(async (actionConfig, index) => {
-        const output = await this.execute(
-          actionConfig.name,
-          actionConfig.arguments,
-          additionalConfig,
-        );
-        results[index] = output;
-      }),
-    );
-
-    return results;
+    const outcomes = await Promise.allSettled(actions.map(call =>
+      this.execute(call.name, call.arguments, additionalConfig)));
+    additionalConfig.signal?.throwIfAborted();
+    if (outcomes[0]?.status === 'rejected' && outcomes.every(result => result.status === 'rejected')) {
+      throw outcomes[0].reason;
+    }
+    return outcomes.map((result, index): ActionOutput => result.status === 'fulfilled'
+      ? result.value : {
+        type: 'search_results', results: [],
+        failedSources: [{url: 'tool:' + actions[index].name, status: 'search_error'}],
+      });
   }
 }
 

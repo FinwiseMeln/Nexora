@@ -1,13 +1,20 @@
 import { compiler, RuleType } from 'markdown-to-jsx';
 import type { ReactElement } from 'react';
 import { Chunk } from './types';
+import { missingCitation } from './citationMarkers';
+export { usedReferences } from './citationMarkers';
 
 export type CitationSegment =
   | { type: 'text'; value: string }
   | { type: 'citation'; label: string; href: string };
 
 const CITATION_GROUP_RE = /\[([^\]]+)\]/g;
-const NUMERIC_CITATION_RE = /\[(\d+)\]/g;
+export function citationHref(source: Chunk): string {
+  const {url,page} = source.metadata;
+  if (!url) return '';
+  return Number.isInteger(page) && page > 0 ? url.split('#')[0]+'#page='+page : url;
+}
+
 const POSITIVE_INT_RE = /^\d+$/;
 const HTML_CITATION_RE = /<citation\b[^>]*>([\s\S]*?)<\/citation>/gi;
 
@@ -21,11 +28,6 @@ export function splitTextByCitations(
 ): CitationSegment[] {
   if (!text) return [];
 
-  if (sources.length === 0) {
-    const cleaned = text.replace(NUMERIC_CITATION_RE, '');
-    return cleaned ? [{ type: 'text', value: cleaned }] : [];
-  }
-
   const segments: CitationSegment[] = [];
   let lastIndex = 0;
 
@@ -37,7 +39,7 @@ export function splitTextByCitations(
     const parts = inner.split(',').map((s) => s.trim());
     const allNumeric =
       parts.length > 0 &&
-      parts.every((p) => POSITIVE_INT_RE.test(p) && parseInt(p, 10) > 0);
+      parts.every((p) => POSITIVE_INT_RE.test(p));
 
     if (!allNumeric) {
       continue;
@@ -52,9 +54,11 @@ export function splitTextByCitations(
 
     for (const numStr of parts) {
       const idx = parseInt(numStr, 10) - 1;
-      const url = sources[idx]?.metadata?.url;
+      const url = sources[idx] && citationHref(sources[idx]);
       if (url) {
         segments.push({ type: 'citation', label: numStr, href: url });
+      } else {
+        segments.push({ type: 'text', value: missingCitation });
       }
     }
 

@@ -3,23 +3,20 @@ import BaseEmbedding from '@/lib/models/base/embedding';
 import BaseLLM from '@/lib/models/base/llm';
 import { searchSearxng, SearxngSearchOptions } from '@/lib/searxng';
 import SessionManager from '@/lib/session';
-import { Chunk, ResearchBlock, SearchResultsResearchBlock } from '@/lib/types';
+import { Chunk, ResearchBlock } from '@/lib/types';
 import { SearchAgentConfig } from '../../../types';
 import computeSimilarity from '@/lib/utils/computeSimilarity';
 import z from 'zod';
 import {choose, guidelineQuery, key, trace} from '../../evidence';
-import {orphanRating, selectPassages} from '../../passages';
+import { extractQuotes } from '../../quotes';
 import Scraper from '@/lib/scraper';
-import { splitText } from '@/lib/utils/splitText';
-import {
-  STRICT_EXTRACTOR_PROMPT,
-  type FailedSource,
-} from '../../../evidence';
+import type { FailedSource } from '../../../evidence';
 
 export const executeSearch = async (input: {
   queries: string[];
   mode: SearchAgentConfig['mode'];
   searchConfig?: SearxngSearchOptions;
+  acceptUrl?: (url: string) => boolean;
   researchBlock: ResearchBlock;
   session: InstanceType<typeof SessionManager>;
   llm: BaseLLM<any>;
@@ -48,216 +45,64 @@ export const executeSearch = async (input: {
     },
   ]);
 
-  if (input.mode === 'speed' || input.mode === 'balanced') {
-    const searchResultsBlockId = crypto.randomUUID();
-    let searchResultsEmitted = false;
-
-    const results: Chunk[] = [];
-
-    const search = async (q: string) => {
-      const res = await searchSearxng(q, {
-        ...(input.searchConfig ? input.searchConfig : {}),
-      });
-
-      let resultChunks: Chunk[] = [];
-
+  const failedSources: FailedSource[] = [];
+  const responses = await Promise.allSettled(input.queries.map(q =>
+    searchSearxng(q, input.searchConfig)));
+  input.signal?.throwIfAborted();
+  const searchResults: Chunk[] = [];
+  for (const [index, response] of responses.entries()) {
+    const queryId = 'search:' + index;
+    if (response.status === 'rejected') {
+      failedSources.push({url:queryId,status:'search_error'});
+      continue;
+    }
+    for (const engine of response.value.unresponsiveEngines ?? []) {
+      failedSources.push({url:queryId + ':' + engine, status:'search_error'});
+    }
+    const chunks = response.value.results.map<Chunk>((r, rank) => ({
+      content:r.content || r.title,
+      metadata:{title:r.title,url:r.url,kind:'snippet',status:'ok',rank:rank+1,queryIndex:index},
+    })).filter(chunk => !input.acceptUrl || input.acceptUrl(chunk.metadata.url));
+    if (input.mode !== 'quality' && chunks.length) {
+      // Bound inference batches. An unavailable score must never outrank a measured one.
       try {
-        const queryEmbedding = (await input.embedding.embedText([q]))[0];
-
-        resultChunks = (
-          await Promise.all(
-            res.results.map(async (r) => {
-              const content = r.content || r.title;
-              const chunkEmbedding = (
-                await input.embedding.embedText([content])
-              )[0];
-
-              return {
-                content,
-                metadata: {
-                  title: r.title,
-                  url: r.url,
-                  kind: 'snippet',
-                  status: 'ok',
-                  similarity: computeSimilarity(queryEmbedding, chunkEmbedding),
-                  embedding: chunkEmbedding,
-                },
-              };
-            }),
-          )
-        ).filter((c) => c.metadata.similarity > 0.5);
-      } catch (err) {
-        resultChunks = res.results.map((r) => {
-          const content = r.content || r.title;
-
-          return {
-            content,
-            metadata: {
-              title: r.title,
-              url: r.url,
-              kind: 'snippet',
-              status: 'ok',
-              similarity: 1,
-              embedding: [],
-            },
-          };
-        });
-      } finally {
-        results.push(...resultChunks);
-      }
-
-      if (!searchResultsEmitted) {
-        searchResultsEmitted = true;
-
-        researchBlock.data.subSteps.push({
-          id: searchResultsBlockId,
-          type: 'search_results',
-          reading: resultChunks,
-        });
-
-        input.session.updateBlock(researchBlock.id, [
-          {
-            op: 'replace',
-            path: '/data/subSteps',
-            value: researchBlock.data.subSteps,
-          },
-        ]);
-      } else if (searchResultsEmitted) {
-        const subStepIndex = researchBlock.data.subSteps.findIndex(
-          (step) => step.id === searchResultsBlockId,
-        );
-
-        const subStep = researchBlock.data.subSteps[
-          subStepIndex
-        ] as SearchResultsResearchBlock;
-
-        subStep.reading.push(...resultChunks);
-
-        input.session.updateBlock(researchBlock.id, [
-          {
-            op: 'replace',
-            path: '/data/subSteps',
-            value: researchBlock.data.subSteps,
-          },
-        ]);
-      }
-    };
-
-    await Promise.all(input.queries.map(search));
-
-
-    results.sort((a, b) => b.metadata.similarity - a.metadata.similarity);
-
-    const uniqueSearchResultIndices: Set<number> = new Set();
-
-    for (let i = 0; i < results.length; i++) {
-      let isDuplicate = false;
-
-      for (const indice of uniqueSearchResultIndices.keys()) {
-        if (
-          results[i].metadata.embedding.length === 0 ||
-          results[indice].metadata.embedding.length === 0
-        )
-          continue;
-
-        const similarity = computeSimilarity(
-          results[i].metadata.embedding,
-          results[indice].metadata.embedding,
-        );
-
-        if (similarity > 0.75) {
-          isDuplicate = true;
-          break;
+        const [query] = await input.embedding.embedText([input.queries[index]]);
+        for (let offset=0; offset<chunks.length; offset+=8) {
+          input.signal?.throwIfAborted();
+          const batch = chunks.slice(offset,offset+8);
+          const vectors = await input.embedding.embedText(batch.map(c=>c.content));
+          batch.forEach((chunk,i) => {
+            const score = computeSimilarity(query,vectors[i]);
+            if (Number.isFinite(score)) chunk.metadata.similarity = score;
+          });
         }
-      }
-
-      if (!isDuplicate) {
-        uniqueSearchResultIndices.add(i);
+      } catch {
+        input.signal?.throwIfAborted();
+        failedSources.push({url:queryId,status:'embedding_error'});
       }
     }
-
-    const uniqueSearchResults = Array.from(uniqueSearchResultIndices.keys())
-      .map((i) => {
-        const uniqueResult = results[i];
-
-        delete uniqueResult.metadata.embedding;
-        delete uniqueResult.metadata.similarity;
-
-        return uniqueResult;
-      })
-      .slice(0, 20);
-
-    return { results: uniqueSearchResults, failedSources: [] };
-  } else if (input.mode === 'quality') {
-    const searchResultsBlockId = crypto.randomUUID();
-    let searchResultsEmitted = false;
-
-    const searchResults: Chunk[] = [];
-
-    const search = async (q: string) => {
-      const res = await searchSearxng(q, {
-        ...(input.searchConfig ? input.searchConfig : {}),
-      });
-
-      let resultChunks: Chunk[] = [];
-
-      resultChunks = res.results.map((r) => {
-        const content = r.content || r.title;
-
-        return {
-          content,
-          metadata: {
-            title: r.title,
-            url: r.url,
-            kind: 'snippet',
-            status: 'ok',
-            similarity: 1,
-            embedding: [],
-          },
-        };
-      });
-
-      searchResults.push(...resultChunks);
-
-      if (!searchResultsEmitted) {
-        searchResultsEmitted = true;
-
-        researchBlock.data.subSteps.push({
-          id: searchResultsBlockId,
-          type: 'search_results',
-          reading: resultChunks,
-        });
-
-        input.session.updateBlock(researchBlock.id, [
-          {
-            op: 'replace',
-            path: '/data/subSteps',
-            value: researchBlock.data.subSteps,
-          },
-        ]);
-      } else if (searchResultsEmitted) {
-        const subStepIndex = researchBlock.data.subSteps.findIndex(
-          (step) => step.id === searchResultsBlockId,
-        );
-
-        const subStep = researchBlock.data.subSteps[
-          subStepIndex
-        ] as SearchResultsResearchBlock;
-
-        subStep.reading.push(...resultChunks);
-
-        input.session.updateBlock(researchBlock.id, [
-          {
-            op: 'replace',
-            path: '/data/subSteps',
-            value: researchBlock.data.subSteps,
-          },
-        ]);
-      }
-    };
-
-    await Promise.all(input.queries.map(search));
-
+    searchResults.push(...chunks);
+  }
+  researchBlock.data.subSteps.push({
+    id:crypto.randomUUID(),type:'search_results',reading:searchResults,
+  });
+  input.session.updateBlock(researchBlock.id, [
+    {op:'replace',path:'/data/subSteps',value:researchBlock.data.subSteps},
+  ]);
+  if (input.mode !== 'quality') {
+    const seen = new Set<string>();
+    const results = [...searchResults].sort((a,b) =>
+      (b.metadata.similarity ?? -Infinity) - (a.metadata.similarity ?? -Infinity) ||
+      a.metadata.rank - b.metadata.rank)
+      .filter(chunk => {
+        const id = key(chunk.metadata.url);
+        if (!id || seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      }).slice(0,20);
+    return {results,failedSources};
+  } else {
+    if (!searchResults.length) return {results:[],failedSources};
     const seen = budget?.documents ?? new Set<string>();
     for (const step of researchBlock.data.subSteps)
       if (step.type === 'reading') for (const c of step.reading) seen.add(key(c.metadata.url));
@@ -303,7 +148,7 @@ export const executeSearch = async (input: {
         ),
     });
 
-    if (!candidates.length || budget?.exhausted) return {results:[],failedSources:[]};
+    if (!candidates.length || budget?.exhausted) return {results:[],failedSources};
     const pickerResponse = await input.llm.generateObject<typeof pickerSchema>({
       stage:'picker', schema: pickerSchema,
       messages: [
@@ -341,25 +186,20 @@ export const executeSearch = async (input: {
       ]);
     }
 
-    const extractedFacts: Chunk[] = [];
-    const failedSources: FailedSource[] = [];
+    const byDocument = filteredResults.map(():Chunk[]=>[]);
     const originalQuery = input.originalQuery || input.queries[0] || '';
 
-    const extractorSchema = z.object({items:z.array(z.object({id:z.number(), quote:z.string(), fact:z.string()}))});
     await Promise.all(
-      filteredResults.map(async (result) => {
+      filteredResults.map(async (result,index) => {
         let accepted = 0;
         let reason = 'no_matching_quote';
         try {
           const scrapedData = await Scraper.scrape(result.metadata.url, {
-            query: originalQuery,
+            query: [originalQuery,...input.queries].join(' '),
             embedding: input.embedding,
             mode: input.mode,
             signal: input.signal,
-          }).catch((err) => {
-            console.log('Error scraping data from', result.metadata.url, err);
-            return null;
-          });
+          }).catch(() => null);
 
           if (!scrapedData) {
             reason = 'scrape_exception';
@@ -391,60 +231,19 @@ export const executeSearch = async (input: {
               ? scrapedData.selectedPages.map((p) => ({ page: p.num, text: p.text }))
               : [{ text: scrapedData.content }];
 
-          const pieces = units.flatMap(unit =>
-            splitText(unit.text, 720, 60).map(text => ({text, page: unit.page})));
-          const batch = selectPassages(pieces, originalQuery, input.queries);
-          if (process.env.VANE_EVIDENCE_TRACE === '1')
-            console.info('vane_passages '+JSON.stringify({available:pieces.length,selected:batch.length,
-              bytes:Buffer.byteLength(JSON.stringify(batch)),pdf:scrapedData.kind==='pdf'}));
-          // Exactly one bounded extraction per selected document.
-          if (batch.length && !budget?.exhausted) {
-            const run = () => input.llm.generateObject<typeof extractorSchema>({
-              stage: 'extractor',
-              schema: extractorSchema,
-              messages: [
-                {role:'system',content: STRICT_EXTRACTOR_PROMPT.split('6. If')[0] +
-                  ' For tables, quote the complete row including the recommendation and population with its rating. Never attach a detached class or level to an adjacent row. If uncertain, omit the rating.' +
-                  ' Extract exact publication dates including day and month when requested, even in citation headers. Keep edition and date together. Never infer absence from partial text. Each quote must support its whole fact.' +
-                  ' Return JSON {items:[{id:number, quote:string, fact:string}]}. Use only the given numeric chunk IDs. Copy an exact supporting quote including qualifiers from that chunk. Omit unsupported items. Empty items if none.'},
-                {role:'user',content: JSON.stringify({original_query: originalQuery,
-                  search_terms_for_context_only:input.queries.map(q=>q.slice(0,180)),
-                  chunks: batch.map((p,id)=>({id,...p}))})}
-              ]
-            });
-            try {
-              const out = await (budget ? budget.extract(run) : run());
-              const norm = (v:string) => v.replace(/\s+/g,' ').trim();
-              for (const item of out.items) {
-                const piece = batch[item.id];
-                const quote = norm(item.quote);
-                if (!piece || !quote || !item.fact.trim() || !norm(piece.text).includes(quote)) continue;
-                if (orphanRating(quote)) {
-                  trace('orphan_rating',sourceUrl);
-                  continue;
-                }
-                accepted++;
-                extractedFacts.push({
-                  content: item.fact.trim() + '\n' + quote,
-                  metadata: {title:sourceTitle,url:sourceUrl,page:piece.page,
-                    kind:'extracted_fact',status:'ok',excerpt:quote}
-                });
-              }
-            } catch {
-              reason = budget?.exhausted?'research_limit':'extract_failed';
-              failedSources.push({url:sourceUrl,status:'parse_error',error:reason});
-            }
+          const extraction = await extractQuotes(units, sourceUrl, sourceTitle,
+            originalQuery, input.queries, input.llm);
+          byDocument[index] = extraction.results;
+          accepted = extraction.results.length;
+          if (extraction.failure) {
+            reason = extraction.failure.status;
+            failedSources.push(extraction.failure);
           }
-        } catch (err: any) {
-          console.log(
-            'Error scraping or extracting information from',
-            result.metadata.url,
-            err,
-          );
+        } catch {
+          input.signal?.throwIfAborted();
           failedSources.push({
             url: result.metadata.url,
             status: 'parse_error',
-            error: err?.message ?? String(err),
           });
           reason = 'parse_error';
         } finally {
@@ -453,8 +252,6 @@ export const executeSearch = async (input: {
       }),
     );
 
-    return { results: extractedFacts, failedSources };
-  } else {
-    return { results: [], failedSources: [] };
+    return { results: byDocument.flat(), failedSources };
   }
 };

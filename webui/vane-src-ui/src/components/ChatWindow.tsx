@@ -18,7 +18,7 @@ export interface Message extends BaseMessage {
   backendId: string;
   query: string;
   responseBlocks: Block[];
-  status: 'answering' | 'completed' | 'error';
+  status: 'answering' | 'completed' | 'partial' | 'stopped' | 'error';
 }
 
 import { Block } from '@/lib/types';
@@ -47,7 +47,10 @@ const ChatWindow = () => {
           <p className="text-vane-on-surface-muted text-[13px] mt-1">
             Откройте настройки → Модели и выберите чат-модель и embedding-модель. Если модель удалена, укажите замену.
           </p>
-          <div className="mt-4 flex justify-center"><SettingsButton /></div>
+          <div className="mt-4 flex justify-center gap-4">
+            <SettingsButton />
+            <button type="button" onClick={() => window.location.reload()}>Повторить</button>
+          </div>
         </div>
       </div>
     );

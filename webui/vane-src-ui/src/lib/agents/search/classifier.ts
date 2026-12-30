@@ -39,7 +39,11 @@ export const classify = async (input: ClassifierInput) => {
     messages: [
       {
         role: 'system',
-        content: classifierPrompt,
+        content: classifierPrompt +
+          '\nSelected sources: ' + JSON.stringify(input.enabledSources) +
+          '. Attached files: ' + (input.fileIds?.length ?? 0) +
+          '. Request date: ' + new Date().toISOString().slice(0,10) +
+          '. Preserve explicit source choices and requests for citations. A greeting alone does not require retrieval.',
       },
       {
         role: 'user',

@@ -2,7 +2,7 @@
 
 ## Overview
 
-Vane's Search API makes it easy to use our AI-powered search engine. You can run different types of searches, pick the models you want to use, and get the most recent info. Follow the following headings to learn more about Vane's search API.
+Nexora 1.12.2+nexora.1 supports JSON and newline-delimited JSON. The examples use the container port. The standard Nexora host port is 3030. See the [release checks and upgrade guide](../../../../docs/search-checks.md) for the isolated test setup on port 3131.
 
 ## Endpoints
 
@@ -14,7 +14,7 @@ Before making search requests, you'll need to get the available providers and th
 
 **Full URL**: `http://localhost:3000/api/providers`
 
-Returns a list of all active providers with their available chat and embedding models.
+Returns providers in configuration order. An entry with `unavailable: true` indicates a temporary catalog failure. Retain a saved choice and retry before asking the user to change providers.
 
 **Response Example:**
 
@@ -83,29 +83,28 @@ The API accepts a JSON object in the request body, where you define the enabled 
 }
 ```
 
-**Note**: The `providerId` must be a valid UUID obtained from the `/api/providers` endpoint. The example above uses a sample UUID for demonstration.
+Use the exact nonempty `providerId` from `/api/providers`. The example uses a sample UUID. Treat provider IDs as opaque strings.
 
 ### Request Parameters
 
 - **`chatModel`** (object, required): Defines the chat model to be used for the query. To get available providers and models, send a GET request to `http://localhost:3000/api/providers`.
 
-  - `providerId` (string): The UUID of the provider. You can get this from the `/api/providers` endpoint response.
+  - `providerId` (string) identifies the chat provider in `/api/providers`.
   - `key` (string): The model key/identifier (e.g., `gpt-4o-mini`, `llama3.1:latest`). Use the `key` value from the provider's `chatModels` array, not the display name.
 
 - **`embeddingModel`** (object, required): Defines the embedding model for similarity-based searching. To get available providers and models, send a GET request to `http://localhost:3000/api/providers`.
 
-  - `providerId` (string): The UUID of the embedding provider. You can get this from the `/api/providers` endpoint response.
+  - `providerId` (string) identifies the embedding provider in `/api/providers`.
   - `key` (string): The embedding model key (e.g., `text-embedding-3-large`, `nomic-embed-text`). Use the `key` value from the provider's `embeddingModels` array, not the display name.
 
 - **`sources`** (array, required): Which search sources to enable. Available values:
 
-  - `web`, `academic`, `discussions`.
+  - `web`, `academic`, `discussions` (Reddit only). An empty array disables search engines. Explicit HTTP(S) URLs in the question can still be read. File uploads use the chat endpoint.
 
 - **`optimizationMode`** (string, optional): Specifies the optimization mode to control the balance between performance and quality. Available modes:
 
-  - `speed`: Prioritize speed and return the fastest answer.
-  - `balanced`: Provide a balanced answer with good speed and reasonable quality.
-  - `quality`: Prioritize answer quality (may be slower).
+  - `speed` (default) and `balanced` use ranked search snippets with different research iteration limits.
+  - `quality` selects documents and extracts passages. Extraction can fail even when a search snippet was available.
 
 - **`query`** (string, required): The search query or question.
 
@@ -124,67 +123,58 @@ The API accepts a JSON object in the request body, where you define the enabled 
 
 ### Response
 
-The response from the API includes both the final message and the sources used to generate that message.
+A search returns one outcome. Read `status` even when the HTTP response is successful.
 
-#### Standard Response (stream: false)
+| Status | Meaning |
+| --- | --- |
+| `completed` | Generation finished and the basic reference checks passed. This does not establish the truth of every claim. |
+| `partial` | Check `reason` for `length`, `interrupted`, `invalid_citation`, `missing_citation`, `conflicting_evidence` or `sources_unavailable`. |
+| `stopped` | The caller cancelled the request. A disconnected caller may receive no further bytes. |
+| `error` | The request failed, timed out or produced no text. |
+
+#### JSON response
 
 ```json
 {
-  "message": "Vane is an innovative, open-source AI-powered search engine designed to enhance the way users search for information online. Here are some key features and characteristics of Vane:\n\n- **AI-Powered Technology**: It utilizes advanced machine learning algorithms to not only retrieve information but also to understand the context and intent behind user queries, providing more relevant results [1][5].\n\n- **Open-Source**: Being open-source, Vane offers flexibility and transparency, allowing users to explore its functionalities without the constraints of proprietary software [3][10].",
+  "status": "completed",
+  "message": "The limit is 10 kg [1].",
   "sources": [
     {
-      "content": "Vane is an innovative, open-source AI-powered search engine designed to enhance the way users search for information online.",
+      "content": "Limit: 10 kg.",
       "metadata": {
-        "title": "What is Vane, and how does it function as an AI-powered search ...",
-        "url": "https://askai.glarity.app/search/What-is-Vane--and-how-does-it-function-as-an-AI-powered-search-engine"
-      }
-    },
-    {
-      "content": "Vane is an open-source AI-powered search tool that dives deep into the internet to find precise answers.",
-      "metadata": {
-        "title": "Sahar Mor's Post",
-        "url": "https://www.linkedin.com/posts/sahar-mor_a-new-open-source-project-called-vane-activity-7204489745668694016-ncja"
+        "title": "Example",
+        "url": "https://example.org/limits.pdf",
+        "kind": "extracted_fact",
+        "page": 3,
+        "excerpt": "Limit: 10 kg.",
+        "start": 0,
+        "end": 13
       }
     }
-        ....
-  ]
+  ],
+  "failedSources": []
 }
 ```
 
-#### Streaming Response (stream: true)
+Citation numbers start at one and refer to positions in `sources`. The array can include uncited material. A search snippet has kind `snippet`. For located quotations, `start` and exclusive `end` count UTF-16 code units within the extracted page or document. `version` identifies the extracted input and `chunkId` identifies the passage. The source URL may be shared by multiple pages.
 
-When streaming is enabled, the API returns a stream of newline-delimited JSON objects using Server-Sent Events (SSE). Each line contains a complete, valid JSON object. The response has `Content-Type: text/event-stream`.
+`failedSources` includes retrieval and selection diagnostics. `search_error` can identify an individual engine failure even when the search service returned HTTP 200. `embedding_error` indicates that some scores could not be computed. `no_match` means no passage was selected, `rejected_quote` marks an unverifiable quotation, and `extract_error` indicates a failed extraction. A completed answer can still include diagnostics when other sources succeeded. None of these proves that a fact is absent.
 
-Example of streamed response objects:
+If the provider disconnects after returning text, the final message retains the checked fragment with `partial/interrupted`. Invalid or conflicting citations are replaced with `〔не подтверждено источником〕`. A detected weight or percentage without a citation can produce `missing_citation` when retrieved sources exist. The checks are heuristic and do not cover every unit or establish semantic support.
 
-```
+#### Streaming response
+
+Set `stream` to `true`. The response uses `application/x-ndjson; charset=utf-8`. Buffer incomplete lines between reads and parse each complete line as JSON.
+
+```jsonl
 {"type":"init","data":"Stream connected"}
-{"type":"sources","data":[{"content":"...","metadata":{"title":"...","url":"..."}},...]}
-{"type":"response","data":"Vane is an "}
-{"type":"response","data":"innovative, open-source "}
-{"type":"response","data":"AI-powered search engine..."}
-{"type":"done"}
+{"type":"sources","data":[],"failedSources":[]}
+{"type":"response","data":"Draft [99]","provisional":true}
+{"type":"done","status":"partial","reason":"invalid_citation","message":"Draft 〔не подтверждено источником〕"}
 ```
 
-Clients should process each line as a separate JSON object. The different message types include:
+The `sources` event is optional. Append `response.data` to a provisional draft. Replace the draft with `done.message` before saving or copying. A terminal `error` event replaces `done` on failure. Treat a stream ending without either event as interrupted.
 
-- **`init`**: Initial connection message
-- **`sources`**: All sources used for the response
-- **`response`**: Chunks of the generated answer text
-- **`done`**: Indicates the stream is complete
+### Error handling
 
-### Fields in the Response
-
-- **`message`** (string): The search result, generated based on the query and enabled `sources`.
-- **`sources`** (array): A list of sources that were used to generate the search result. Each source includes:
-  - `content`: A snippet of the relevant content from the source.
-  - `metadata`: Metadata about the source, including:
-    - `title`: The title of the webpage.
-    - `url`: The URL of the webpage.
-
-### Error Handling
-
-If an error occurs during the search process, the API will return an appropriate error message with an HTTP status code.
-
-- **400**: If the request is malformed or missing required fields (e.g., no `sources` or `query`).
-- **500**: If an internal server error occurs during the search.
+Invalid JSON, empty queries, malformed model choices, unsupported source names, modes or history pairs produce HTTP 400. For non-streaming outcomes, a known context overflow (`context_limit`) returns 413, cancellation returns 499 if the caller is still connected, server or empty-response errors return 500 and the five-minute deadline returns 504. Model initialization can fail before a stream opens. After streaming starts, HTTP 200 only confirms a connection. Check the terminal event to determine the outcome.

@@ -12,7 +12,7 @@ export function orphanRating(quote:string) {
 
 // The caller already ran multilingual PDF page selection. Use the original
 // question and the researcher's translated search terms within those pages.
-export function selectPassages(pieces:Passage[], question:string, queries:string[]) {
+export function selectPassages<T extends Passage>(pieces:T[], question:string, queries:string[]) {
   const terms = new Set(([question,...queries].join(' ').toLowerCase()
     .match(/[\p{L}\p{N}]+/gu) || []).filter(t=>t.length>=3 || /^\d{2}$/.test(t)));
   const dates = /дат[ауые]|\bdate\b/i.test(question);

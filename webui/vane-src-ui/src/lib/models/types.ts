@@ -19,6 +19,7 @@ type ProviderMetadata = {
 };
 
 type MinimalProvider = {
+  unavailable?: boolean;
   id: string;
   name: string;
   type?: string;

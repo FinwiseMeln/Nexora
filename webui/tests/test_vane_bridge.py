@@ -30,6 +30,14 @@ def test_public_evidence_keeps_separate_source_and_fact():
     assert row['sha256'] == hashlib.sha256(b'claim').hexdigest()
     assert 'content' not in bridge.evidence_summary(dict(content='private', metadata=dict(meta, kind='upload')))
 
+def test_evidence_summary_retains_public_span_without_file_data():
+    meta = dict(url='https://example.org/doc', kind='extracted_fact', status='ok',
+                excerpt='10 kg', start=12, end=17, chunkId='piece-7', version='copy-1')
+    row = bridge.evidence_summary(dict(content='10 kg', metadata=meta))
+    assert (row['start'], row['end'], row['chunkId'], row['version']) == (12, 17, 'piece-7', 'copy-1')
+    meta['kind'] = 'upload'
+    assert 'chunkId' not in bridge.evidence_summary(dict(content='10 kg', metadata=meta))
+
 
 def test_evidence_cases_hashes_valid():
     cases = vane_run.load_cases(CASES_FILE)

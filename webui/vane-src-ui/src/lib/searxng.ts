@@ -52,10 +52,14 @@ export const searchSearxng = async (
 
     const data = await res.json();
 
+    if (!Array.isArray(data.results)) throw new Error('Invalid SearXNG response');
     const results: SearxngSearchResult[] = data.results;
     const suggestions: string[] = data.suggestions;
-
-    return { results, suggestions };
+    const unresponsiveEngines: string[] = Array.isArray(data.unresponsive_engines)
+      ? data.unresponsive_engines.flatMap((item: unknown) =>
+          Array.isArray(item) && typeof item[0] === 'string' ? [item[0]] : [])
+      : [];
+    return { results, suggestions, unresponsiveEngines };
   } catch (err: any) {
     if (err.name === 'AbortError') {
       throw new Error('SearXNG search timed out');

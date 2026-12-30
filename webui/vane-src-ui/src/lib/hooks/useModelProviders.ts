@@ -15,11 +15,20 @@ export function clearModelChoice(providerId: string, kind: ModelKind, key?: stri
   localStorage.removeItem(`${kind}ModelProviderId`); localStorage.removeItem(`${kind}ModelKey`);
   localStorage.setItem(`${kind}ModelSelectionRequired`, '1');
 }
-export async function refreshModelProviders(): Promise<ConfigModelProvider[]> {
+let latestRefresh: Promise<ConfigModelProvider[]>;
+export function refreshModelProviders(): Promise<ConfigModelProvider[]> {
+  const pending: Promise<ConfigModelProvider[]> = fetchProviders().then(providers => {
+    if (latestRefresh !== pending) return latestRefresh;
+    window.dispatchEvent(new CustomEvent(MODELS_CHANGED, { detail: providers }));
+    return providers;
+  });
+  latestRefresh = pending;
+  return pending;
+}
+async function fetchProviders(): Promise<ConfigModelProvider[]> {
   const response = await fetch('/api/providers');
   if (!response.ok) throw new Error('Не удалось обновить список моделей');
   const { providers } = await response.json();
-  window.dispatchEvent(new CustomEvent(MODELS_CHANGED, { detail: providers }));
   return providers;
 }
 export function useModelProviders(initial: ConfigModelProvider[] = []) {

@@ -10,6 +10,7 @@ export type SearchSources = 'web' | 'discussions' | 'academic';
 export type SearchAgentConfig = {
   sources: SearchSources[];
   fileIds: string[];
+  files?: {fileId:string;name:string}[];
   llm: BaseLLM<any>;
   embedding: BaseEmbedding<any>;
   mode: 'speed' | 'balanced' | 'quality';
@@ -46,6 +47,7 @@ export type WidgetOutput = {
 export type ClassifierInput = {
   llm: BaseLLM<any>;
   enabledSources: SearchSources[];
+  fileIds?: string[];
   query: string;
   chatHistory: ChatTurnMessage[];
 };
@@ -70,6 +72,7 @@ export type AdditionalConfig = {
 };
 
 export type ResearcherInput = {
+  evidenceLimit?: number;
   signal?: AbortSignal;
   chatHistory: ChatTurnMessage[];
   followUp: string;

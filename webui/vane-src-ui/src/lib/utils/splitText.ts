@@ -12,11 +12,12 @@ export const getTokenCount = (text: string): number => {
   }
 };
 
-export const splitText = (
+export const splitWithOffsets = (
   text: string,
   maxTokens = 512,
   overlapTokens = 64,
-): string[] => {
+): Array<{text:string;start:number;end:number}> => {
+  if (maxTokens < 1 || overlapTokens < 0) throw new Error('Invalid token budget');
   const segments = text.split(splitRegex).filter(Boolean);
 
   if (segments.length === 0) {
@@ -25,7 +26,8 @@ export const splitText = (
 
   const segmentTokenCounts = segments.map(getTokenCount);
 
-  const result: string[] = [];
+  const result: Array<{text:string;start:number;end:number}> = [];
+  let start = 0;
 
   let chunkStart = 0;
 
@@ -60,33 +62,24 @@ export const splitText = (
       continue;
     }
 
-    let overlapBeforeStart = Math.max(0, chunkStart - 1);
-    let overlapBeforeTokenCount = 0;
-
-    while (overlapBeforeStart >= 0 && overlapBeforeTokenCount < overlapTokens) {
-      if (
-        overlapBeforeTokenCount + segmentTokenCounts[overlapBeforeStart] >
-        overlapTokens
-      ) {
-        break;
-      }
-
-      overlapBeforeTokenCount += segmentTokenCounts[overlapBeforeStart];
-      overlapBeforeStart--;
+    const text = segments.slice(chunkStart,chunkEnd).join('');
+    const end = start + text.length;
+    result.push({text,start,end});
+    let next = chunkEnd;
+    let overlap = 0;
+    // Include overlap inside the budget. Leave room for at least one new segment.
+    while (next > chunkStart + 1 && chunkEnd < segments.length) {
+      const count = overlap + segmentTokenCounts[next-1];
+      if (count > overlapTokens || count + segmentTokenCounts[chunkEnd] > maxTokens) break;
+      overlap = count;
+      next--;
     }
-
-    const overlapStartIndex = Math.max(0, overlapBeforeStart + 1);
-
-    const overlapBeforeContent = segments
-      .slice(overlapStartIndex, chunkStart)
-      .join('');
-
-    const chunkContent = segments.slice(chunkStart, chunkEnd).join('');
-
-    result.push(overlapBeforeContent + chunkContent);
-
-    chunkStart = chunkEnd;
+    start = end - segments.slice(next,chunkEnd).join('').length;
+    chunkStart = next;
   }
 
   return result;
 };
+
+export const splitText = (text:string, maxTokens=512, overlapTokens=64): string[] =>
+  splitWithOffsets(text,maxTokens,overlapTokens).map(part=>part.text);

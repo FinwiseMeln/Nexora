@@ -13,7 +13,7 @@ export const messages = sqliteTable('messages', {
   responseBlocks: text('responseBlocks', { mode: 'json' })
     .$type<Block[]>()
     .default(sql`'[]'`),
-  status: text({ enum: ['answering', 'completed', 'error'] }).default(
+  status: text({ enum: ['answering', 'completed', 'partial', 'stopped', 'error'] }).default(
     'answering',
   ),
 });

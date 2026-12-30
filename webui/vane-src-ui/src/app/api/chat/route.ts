@@ -1,4 +1,4 @@
-import { AsyncLocalStorage } from 'node:async_hooks';
+import { searchSignal, untilAbort } from '@/lib/agents/search/deadline';
 import { z } from 'zod';
 import ModelRegistry from '@/lib/models/registry';
 import { ModelWithProvider } from '@/lib/models/types';
@@ -15,34 +15,8 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const STOP_JOBS_SLOT = Symbol.for('nexora.vane.activeJobs');
-const ABORT_SCOPE_SLOT = Symbol.for('nexora.vane.abortScope');
-const FETCH_PATCHED_SLOT = Symbol.for('nexora.vane.fetchPatched');
-
 const g = globalThis as Record<symbol, any>;
-const activeJobs: Map<string, () => Promise<void>> = (g[STOP_JOBS_SLOT] ??=
-  new Map());
-const abortScope: AsyncLocalStorage<AbortSignal> = (g[ABORT_SCOPE_SLOT] ??=
-  new AsyncLocalStorage());
-
-if (!g[FETCH_PATCHED_SLOT]) {
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = function (input: RequestInfo | URL, init?: RequestInit) {
-    const signal = abortScope.getStore();
-    if (!signal) {
-      return originalFetch.call(this, input, init);
-    }
-    if (signal.aborted) {
-      return Promise.reject(signal.reason);
-    }
-    const other =
-      init?.signal ?? (input instanceof Request ? input.signal : undefined);
-    return originalFetch.call(this, input, {
-      ...init,
-      signal: other ? AbortSignal.any([other, signal]) : signal,
-    });
-  };
-  g[FETCH_PATCHED_SLOT] = true;
-}
+const activeJobs: Map<string, () => Promise<void>> = (g[STOP_JOBS_SLOT] ??= new Map());
 
 const messageSchema = z.object({
   messageId: z.string().min(1, 'Message ID is required'),
@@ -67,7 +41,7 @@ const bodySchema = z.object({
   optimizationMode: z.enum(['speed', 'balanced', 'quality'], {
     message: 'Optimization mode must be one of: speed, balanced, quality',
   }),
-  sources: z.array(z.string()).optional().default([]),
+  sources: z.array(z.enum(['web','academic','discussions'])).optional().default([]),
   history: z
     .array(z.tuple([z.string(), z.string()]))
     .optional()
@@ -103,7 +77,7 @@ const ensureChatExists = async (input: {
   id: string;
   sources: SearchSources[];
   query: string;
-  fileIds: string[];
+  files: {fileId:string;name:string}[];
 }) => {
   try {
     const exists = await db.query.chats
@@ -112,22 +86,20 @@ const ensureChatExists = async (input: {
       })
       .execute();
 
-    if (!exists) {
+    const files = input.files;
+    if (exists) {
+      await db.update(chats).set({sources:input.sources,files}).where(eq(chats.id,input.id)).execute();
+    } else {
       await db.insert(chats).values({
         id: input.id,
         createdAt: new Date().toISOString(),
         sources: input.sources,
         title: input.query,
-        files: input.fileIds.map((id) => {
-          return {
-            fileId: id,
-            name: UploadManager.getFile(id)?.name || 'Uploaded File',
-          };
-        }),
+        files,
       });
     }
-  } catch (err) {
-    console.error('Failed to check/save chat:', err);
+  } catch {
+    throw new Error('Failed to save chat');
   }
 };
 
@@ -160,7 +132,7 @@ export const POST = async (req: Request) => {
     const body = parseBody.data as Body;
     const { message } = body;
 
-    if (message.content === '') {
+    if (!message.content.trim()) {
       return Response.json(
         {
           message: 'Please provide a message to process',
@@ -171,13 +143,14 @@ export const POST = async (req: Request) => {
 
     const registry = new ModelRegistry();
 
-    const [llm, embedding] = await Promise.all([
+    const deadline = searchSignal();
+    const [llm, embedding] = await untilAbort(AbortSignal.any([deadline,req.signal]), () => Promise.all([
       registry.loadChatModel(body.chatModel.providerId, body.chatModel.key),
       registry.loadEmbeddingModel(
         body.embeddingModel.providerId,
         body.embeddingModel.key,
       ),
-    ]);
+    ]));
 
     const history: ChatTurnMessage[] = body.history.map((msg) => {
       if (msg[0] === 'human') {
@@ -193,58 +166,18 @@ export const POST = async (req: Request) => {
       }
     });
 
+    const files = body.files.map(fileId=>({
+      fileId,name:UploadManager.getFile(fileId)?.name || 'Файл',
+    }));
+    await ensureChatExists({id: message.chatId, sources: body.sources, files, query: message.content});
     const agent = new SearchAgent();
     const session = SessionManager.createSession();
     const jobKey = JSON.stringify([body.message.chatId, body.message.messageId]);
     const abortController = new AbortController();
-    const signal = abortController.signal;
+    const signal = AbortSignal.any([deadline,abortController.signal]);
 
-    const responseStream = new TransformStream();
-    const writer = responseStream.writable.getWriter();
-    const encoder = new TextEncoder();
-
-    const safeWrite = (payload: unknown) => {
-      try {
-        void writer.write(encoder.encode(JSON.stringify(payload) + '\n'));
-      } catch {
-        // Stream already closed by client disconnect.
-      }
-    };
-
-    const safeClose = () => {
-      try {
-        void writer.close();
-      } catch {
-        // Stream already closed.
-      }
-    };
-
-    const disconnect = session.subscribe((event: string, data: any) => {
-      if (event === 'data') {
-        if (data.type === 'block') {
-          safeWrite({ type: 'block', block: data.block });
-        } else if (data.type === 'updateBlock') {
-          safeWrite({
-            type: 'updateBlock',
-            blockId: data.blockId,
-            patch: data.patch,
-          });
-        } else if (data.type === 'researchComplete') {
-          safeWrite({ type: 'researchComplete' });
-        }
-      } else if (event === 'end') {
-        safeWrite({ type: 'messageEnd' });
-        safeClose();
-        session.removeAllListeners();
-      } else if (event === 'error') {
-        safeWrite({ type: 'error', data: data.data });
-        safeClose();
-        session.removeAllListeners();
-      }
-    });
-
-    abortScope.run(signal, () =>
-      agent.searchAsync(
+    const response = session.chatResponse(req.signal);
+    void agent.searchAsync(
         session,
         {
           chatHistory: history,
@@ -257,6 +190,7 @@ export const POST = async (req: Request) => {
             sources: body.sources as SearchSources[],
             mode: body.optimizationMode,
             fileIds: body.files,
+            files,
             systemInstructions: body.systemInstructions || 'None',
           },
         },
@@ -272,30 +206,13 @@ export const POST = async (req: Request) => {
           },
           abortController,
         },
-      ),
-    );
+      ).catch(() => session.emit('error', {status:'error',data:'Не удалось завершить ответ.'}));
 
-    ensureChatExists({
-      id: body.message.chatId,
-      sources: body.sources as SearchSources[],
-      fileIds: body.files,
-      query: body.message.content,
-    });
-
-    req.signal.addEventListener('abort', () => {
-      disconnect();
-      safeClose();
-    });
-
-    return new Response(responseStream.readable, {
-      headers: {
-        'Content-Type': 'text/event-stream',
-        Connection: 'keep-alive',
-        'Cache-Control': 'no-cache, no-transform',
-      },
-    });
+    return response;
   } catch (err) {
-    console.error('An error occurred while processing chat request:', err);
+    if (err instanceof Error && err.name === 'TimeoutError') {
+      return Response.json({status:'error',reason:'timeout',message:'Время ожидания ответа истекло.'},{status:504});
+    }
     return Response.json(
       { message: 'An error occurred while processing chat request' },
       { status: 500 },
